@@ -1,0 +1,9 @@
+{
+  "name": "@lazorkit/long-tail",
+  "version": "0.1.0",
+  "description": "Quote, price checks, and passkey approval for simulated tokenized stock trading",
+  "type": "module",
+  "files": ["dist"],
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "scripts": { "build": "tsc -p tsconfig.json" }
+}

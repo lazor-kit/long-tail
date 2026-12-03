@@ -1,0 +1,14 @@
+{
+  "name": "long-tail-workspace",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/sdk", "apps/demo"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "npm run build -w @lazorkit/long-tail && npm run dev -w long-tail-demo",
+    "build": "npm run build -w @lazorkit/long-tail && npm run build -w long-tail-demo",
+    "preview": "npm run preview -w long-tail-demo",
+    "test": "npm run build -w @lazorkit/long-tail && node --test packages/sdk/test/*.test.mjs"
+  },
+  "devDependencies": { "typescript": "5.9.3" }
+}
