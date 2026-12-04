@@ -266,6 +266,7 @@ function App() {
       const signature = await wallet.signAndSendTransaction({
         instructions: [SystemProgram.transfer({ fromPubkey: from, toPubkey: payer, lamports: 1 })],
         transactionOptions: { txVersion: 'v0' },
+        onSubmitted: submitted => setProof({ signature: submitted, payer: '', fee: null }),
       });
       setProof({ signature, payer: '', fee: null });
       for (let attempt = 0; attempt < 6; attempt++) {
@@ -395,13 +396,14 @@ function App() {
               <section aria-live="polite">
                 <h3>Paymaster test · Solana devnet</h3>
                 <p className="hint">If your devnet wallet has test SOL, send 1 lamport to verify who paid the network fee. This test is optional.</p>
+                {vault && <p className="hint devnet-address">Devnet vault <code data-testid="devnet-vault">{vault}</code></p>}
                 {!vault && <button className="button quiet" type="button" onClick={connectWallet} disabled={Boolean(busy)}>{busy === 'devnet' ? 'Checking devnet…' : 'Connect devnet wallet'}</button>}
                 <button className="button quiet" onClick={testPaymaster} disabled={!vault || Boolean(busy) || Boolean(proof)}>
                   {busy === 'devnet' ? 'Confirming on devnet…' : 'Run sponsored transfer'}
                 </button>
                 {proof && <div className="proof" data-testid="devnet-proof">
                   <a href={`https://explorer.solana.com/tx/${proof.signature}?cluster=devnet`} target="_blank" rel="noreferrer">View devnet transaction</a>
-                  {proof.payer && <p>Fee payer {shorten(proof.payer)} · {proof.fee} lamports</p>}
+                  {proof.payer && <p>Verified fee payer <a href={`https://explorer.solana.com/address/${proof.payer}?cluster=devnet`} target="_blank" rel="noreferrer"><code data-testid="devnet-payer">{proof.payer}</code></a> · {proof.fee} lamports</p>}
                 </div>}
                 {notice?.operation === 'devnet' && <NoticeBanner message={notice.message} />}
               </section>

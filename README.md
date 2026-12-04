@@ -76,7 +76,7 @@ For a local production-bundle preview, set `apps/demo/.env.local` before buildin
 
 Deploy from the repository root. `vercel.json` builds the npm workspace and serves the quote and approval API through a Node.js function. On Vercel, the default production RP ID is the production hostname. For a custom domain, set `APP_ORIGIN` to the public HTTPS origin before registering passkeys. Keep that hostname stable across deployments.
 
-Paper approval uses the app's WebAuthn credential. The optional devnet test uses a LazorKit embedded wallet on the same RP ID and a Solana devnet paymaster. Set `PAYMASTER_URL` to a working devnet Kora endpoint and `PAYMASTER_API_KEY` on the server if the service requires it.
+Paper approval uses the app's WebAuthn credential. The optional devnet test uses a LazorKit embedded wallet on the same RP ID and a Solana devnet paymaster. Set `PAYMASTER_URL` to the devnet Kora endpoint, `PAYMASTER_FEE_PAYER` to its public signer address, and `PAYMASTER_API_KEY` as a server-only variable for protected signing methods. The demo proxy accepts the LazorKit devnet wallet-creation and passkey execution instructions with that fee payer.
 
 Connect a private Vercel Blob store to the project to keep paper passkey public credentials, quotes and receipts across function invocations. Vercel supplies `BLOB_READ_WRITE_TOKEN` for the store. Production and preview use separate paths. Local development uses in-memory stores.
 
@@ -87,6 +87,11 @@ vercel deploy --prod
 ```
 
 ## Verification
+
+On 4 December 2026, the hosted Quote Lab created an embedded passkey wallet on Solana devnet using its Vercel domain as the RP ID. Kora sponsored both wallet creation and the 1-lamport test transfer. Both transactions finalized. The transfer debited the vault by 1 lamport and charged the network fee of 10,000 lamports to `HwC28zRHfvjg193DYnQ9QHAA8NcEa9xovdRTmvJz4uju`.
+
+- [Embedded wallet creation on Solana Explorer](https://explorer.solana.com/tx/j1AKpf2FBxepfwKkqgNjQnkavPVYf89qAdJe2ZNFfKBguJ7mp6nsuKHYZurRv4ELpK1LrRKqMVT2xiw2Puo8xNM?cluster=devnet)
+- [Sponsored transfer and fee payer on Solana Explorer](https://explorer.solana.com/tx/2pYWxXnJq27okBW3U4ZYQja4iH1F7Emh8Fw3HghPcFpp3ifBZ5YNUAs4EoHQ1e7uZXefF5m5vNk67FKmuGAnbnKd?cluster=devnet)
 
 On 4 December 2026 at 14:10 ICT, a built preview used a $139.64 Raydium spot reference for USO and the 1.00% maximum premium. At 5 USDC, DFlow AMM (+0.76%) and Jupiter Metis (+0.86%) both passed. A virtual WebAuthn passkey signed the DFlow quote, and the server verified it on devnet and recorded a simulated receipt. At 980 USDC, DFlow (+2.16%) and Jupiter (+1.90%) both returned live quotes above the cap. No signable quote was issued, and the paper balance was 995 USDC.
 

@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { TradeError } from '@lazorkit/long-tail';
 import { appOrigin, createApi, readJson, reply } from '../apps/demo/server/api.js';
 import { createBlobStore, createPasskeyBlobStore } from '../apps/demo/server/blob-store.js';
+import { checkKoraRequest } from '../apps/demo/server/kora-policy.js';
 
 const site = appOrigin(process.env);
 const rpc = new URL(process.env.DEVNET_RPC_URL || 'https://api.devnet.solana.com');
@@ -19,6 +20,7 @@ async function proxyRpc(req: IncomingMessage, res: ServerResponse, target: URL) 
 
   try {
     const body = await readJson(req);
+    if (target === paymaster) checkKoraRequest(body, process.env.PAYMASTER_FEE_PAYER);
     const apiKey = target === paymaster ? process.env.PAYMASTER_API_KEY : undefined;
     const upstream = await fetch(target, {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...(apiKey && { 'x-api-key': apiKey }) },
@@ -35,7 +37,7 @@ async function proxyRpc(req: IncomingMessage, res: ServerResponse, target: URL) 
     });
     res.end(result);
   } catch (error) {
-    if (error instanceof TradeError) return reply(res, 400, { error: error.message });
+    if (error instanceof TradeError) return reply(res, 400, { error: error.message, code: error.code });
     return reply(res, 502, { error: 'The devnet service is unavailable. Please retry.' });
   }
 }

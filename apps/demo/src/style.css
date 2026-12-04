@@ -242,6 +242,8 @@ legend, .field { display: block; padding: 0; margin-bottom: 4px; color: var(--mu
 .developer-grid h3 { font-size: .87rem; margin: 0 0 4px; }
 .developer-grid .button { margin: 6px 5px 0 0; }
 .proof { margin-top: 6px; overflow-wrap: anywhere; color: var(--success); font-size: .78rem; }
+.devnet-address { margin-top: 5px; overflow-wrap: anywhere; }
+.devnet-address code, .proof code { font-family: var(--mono); }
 footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding: 12px 0 22px; color: var(--muted); font-size: .71rem; }
 footer a { display: inline-flex; align-items: center; gap: 4px; }
 footer img { flex: none; object-fit: contain; }
