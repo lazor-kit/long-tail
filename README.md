@@ -2,6 +2,8 @@
 
 Long Tail is a TypeScript SDK for routing tokenized equity orders on Solana. Quote Lab is its React demo. It compares live DFlow AMM and Jupiter Metis quotes, applies a price policy using CoinGecko data, and verifies a LazorKit passkey signature before recording a simulated receipt.
 
+[Open the hosted Quote Lab](https://lazorkit-long-tail.vercel.app/)
+
 ## Run the demo
 
 Use Node 22 or later. To compare live quotes in a standalone checkout, run:
@@ -69,6 +71,18 @@ npm pack -w @lazorkit/long-tail
 ```
 
 For a local production-bundle preview, set `apps/demo/.env.local` before building. Preview uses the demo server's market API, devnet RPC and paymaster proxy. Its loopback defaults are for local development.
+
+## Deploy to Vercel
+
+Deploy from the repository root. `vercel.json` builds the npm workspace and serves the same quote and approval API through a Node.js function. The hosted defaults use the LazorKit portal and paymaster on devnet. The local paymaster API key file stays on the local stack.
+
+Connect a private Vercel Blob store to the project to keep wallet-bound quotes and paper receipts across function invocations. Vercel supplies `BLOB_READ_WRITE_TOKEN` for the store. Production and preview use separate paths. Local development uses an in-memory ledger.
+
+```sh
+vercel link
+vercel blob create-store long-tail-paper-ledger --access private --yes --environment production --environment preview
+vercel deploy --prod
+```
 
 ## Verification
 

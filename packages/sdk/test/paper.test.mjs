@@ -5,7 +5,7 @@ import { assets, createMarketClient, createPaperDesk } from '../dist/index.js';
 const request = { symbol: assets[0].symbol, wallet: 'devnet-vault-test', usdc: '10' };
 const proof = { credentialId: 'test', signature: 'fixture' };
 
-function desk({ reference = 100, age = 0, verifyApproval = async () => true } = {}) {
+function desk({ reference = 100, age = 0, verifyApproval = async () => true, initialState } = {}) {
   let time = Date.parse('2026-12-03T04:00:00Z');
   const market = {
     quote: async (_, amount) => ({ out: amount, minimum: amount - 50_000n, venues: ['Whirlpools'] }),
@@ -13,7 +13,7 @@ function desk({ reference = 100, age = 0, verifyApproval = async () => true } = 
     mint: async () => ({ decimals: 8, multiplier: '1.002' }),
   };
   return {
-    instance: createPaperDesk({ market, verifyApproval, now: () => time }),
+    instance: createPaperDesk({ market, verifyApproval, now: () => time, initialState }),
     advance: (ms) => { time += ms; },
   };
 }
@@ -61,6 +61,18 @@ test('concurrent approvals for two large orders cannot overspend paper cash', as
   assert.equal(outcomes.filter(result => result.status === 'fulfilled').length, 1);
   assert.equal(outcomes.find(result => result.status === 'rejected').reason.code, 'paper_balance');
   assert.equal(instance.portfolio(request.wallet).cashUsdc, 400);
+});
+
+test('restores a pending quote and an idempotent receipt across process boundaries', async () => {
+  const { instance } = desk();
+  const quote = await instance.getQuote(request);
+  const reopen = current => desk({ initialState: JSON.parse(JSON.stringify(current.snapshot())) }).instance;
+  const restored = reopen(instance);
+  const receipt = await restored.approve(quote.id, request.wallet, proof);
+  const after = reopen(restored);
+  assert.deepEqual(await after.approve(quote.id, request.wallet, proof), receipt);
+  assert.deepEqual(after.portfolio(request.wallet), { cashUsdc: 990, trades: [receipt] });
+  assert.deepEqual(restored.snapshot().pending, []);
 });
 
 test('market client rejects unexpected managed execution even with valid amounts', async () => {

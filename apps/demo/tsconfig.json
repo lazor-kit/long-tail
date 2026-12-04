@@ -4,5 +4,5 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"], "jsx": "react-jsx",
     "strict": true, "noEmit": true, "skipLibCheck": true, "types": ["node", "vite/client"]
   },
-  "include": ["src", "server", "vite.config.ts"]
+  "include": ["src", "server", "vite.config.ts", "../../api/*.ts"]
 }

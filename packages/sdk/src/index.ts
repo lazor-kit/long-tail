@@ -45,6 +45,8 @@ export type Receipt = {
   confirmedAt: number;
 };
 
+export type PaperDeskState = { pending: Quote[]; receipts: Receipt[] };
+
 export const PAPER_CASH_USDC = 1_000;
 const MAX_ORDERS = 1_000;
 const STANDARD_BPS = 150;
@@ -79,10 +81,12 @@ export function createPaperDesk(config: {
   market: PaperMarket;
   verifyApproval: (quote: Quote, proof: PasskeyProof) => Promise<boolean>;
   now?: () => number;
+  initialState?: PaperDeskState;
 }) {
   const now = config.now ?? Date.now;
-  const pending = new Map<string, Quote>();
-  const receipts = new Map<string, Receipt>();
+  const state = config.initialState && structuredClone(config.initialState);
+  const pending = new Map(state?.pending.map(quote => [quote.id, quote]));
+  const receipts = new Map(state?.receipts.map(receipt => [receipt.quote.id, receipt]));
 
   function portfolio(wallet: string) {
     const trades = [...receipts.values()].filter(receipt => receipt.quote.wallet === wallet).reverse();
@@ -115,6 +119,10 @@ export function createPaperDesk(config: {
 
   return {
     portfolio,
+    snapshot: (): PaperDeskState => structuredClone({
+      pending: [...pending.values()].filter(quote => quote.expiresAt > now()),
+      receipts: [...receipts.values()],
+    }),
 
     async getQuote(request: QuoteRequest): Promise<Quote> {
       const { asset, input, risk } = parseRequest(request);

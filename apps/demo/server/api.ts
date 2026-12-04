@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Connection, PublicKey } from '@solana/web3.js';
 import { verifyWalletMessage } from '@lazorkit/wallet';
 import {
-  assets, createMarketClient, createPaperDesk, TradeError, type PasskeyProof,
+  assets, createMarketClient, createPaperDesk, TradeError, type PaperDeskState, type PasskeyProof,
 } from '@lazorkit/long-tail';
 
 function walletAddress(value: unknown): string {
@@ -16,7 +16,7 @@ function walletAddress(value: unknown): string {
   }
 }
 
-async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+export async function readJson(req: IncomingMessage): Promise<unknown> {
   if (!req.headers['content-type']?.startsWith('application/json')) {
     throw new TradeError('request', 'Use a JSON request.');
   }
@@ -26,11 +26,15 @@ async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> 
     if (text.length > 8_192) throw new TradeError('request', 'Request is too large.');
   }
   try {
-    const parsed = JSON.parse(text);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+    return JSON.parse(text);
   } catch {
-    // The public API uses the same error for all invalid JSON bodies.
+    throw new TradeError('request', 'Invalid JSON request.');
   }
+}
+
+async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const parsed = await readJson(req);
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
   throw new TradeError('request', 'Invalid JSON request.');
 }
 
@@ -47,12 +51,17 @@ function passkeyProof(value: unknown): PasskeyProof {
   return Object.fromEntries(proofFields.map(field => [field, proof[field]])) as PasskeyProof;
 }
 
-function reply(res: ServerResponse, status: number, body: unknown) {
+export function reply(res: ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(body));
 }
 
-export function createApi(env: Record<string, string>, rpcUrl: string, portal: URL) {
+export type PaperStore = {
+  load(wallet: string): Promise<{ state: PaperDeskState; version: string } | undefined>;
+  save(wallet: string, state: PaperDeskState, version?: string): Promise<boolean>;
+};
+
+export function createApi(env: Record<string, string | undefined>, rpcUrl: string, portal: URL, store?: PaperStore) {
   const connection = new Connection(rpcUrl, 'confirmed');
   const market = createMarketClient({
     dflowKey: env.DFLOW_API_KEY,
@@ -61,13 +70,26 @@ export function createApi(env: Record<string, string>, rpcUrl: string, portal: U
     coinGeckoPlan: env.COINGECKO_PLAN === 'demo' ? 'demo' : 'pro',
     mainnetRpcUrl: env.MAINNET_RPC_URL,
   });
-  const desk = createPaperDesk({
+  const config: Parameters<typeof createPaperDesk>[0] = {
     market,
     verifyApproval: (quote, proof) => verifyWalletMessage({
       ...proof, connection, cluster: 'devnet', wallet: quote.wallet,
       rpId: portal.hostname, origin: portal.origin, message: quote.approvalMessage,
     }),
-  });
+  };
+  const desk = createPaperDesk(config);
+
+  async function withDesk<T>(wallet: string | undefined, run: (current: typeof desk) => T | Promise<T>,
+    shouldSave?: (value: T) => boolean): Promise<T> {
+    if (!store || !wallet) return run(desk);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const previous = await store.load(wallet);
+      const current = createPaperDesk({ ...config, initialState: previous?.state });
+      const result = await run(current);
+      if (!shouldSave?.(result) || await store.save(wallet, current.snapshot(), previous?.version)) return result;
+    }
+    throw new TradeError('capacity', 'The paper ledger is busy. Please retry.');
+  }
 
   return async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -85,15 +107,19 @@ export function createApi(env: Record<string, string>, rpcUrl: string, portal: U
         return reply(res, 200, { assets, referenceSource: market.source });
       }
       if (req.method === 'GET' && url.pathname === '/api/portfolio') {
-        return reply(res, 200, desk.portfolio(walletAddress(url.searchParams.get('wallet'))));
+        const wallet = walletAddress(url.searchParams.get('wallet'));
+        return reply(res, 200, await withDesk(wallet, current => current.portfolio(wallet)));
       }
       if (req.method === 'POST' && (url.pathname === '/api/quotes' || url.pathname === '/api/quote-lab')) {
         const data = await readBody(req);
         const input = { symbol: data.symbol, usdc: data.usdc, risk: data.risk };
-        const quote = url.pathname === '/api/quote-lab'
-          ? await desk.getComparison({ ...input, wallet: data.wallet === undefined ? undefined : walletAddress(data.wallet) })
-          : await desk.getQuote({ ...input, wallet: walletAddress(data.wallet) });
-        return reply(res, 201, quote);
+        if (url.pathname === '/api/quote-lab') {
+          const wallet = data.wallet === undefined ? undefined : walletAddress(data.wallet);
+          const comparison = await withDesk(wallet, current => current.getComparison({ ...input, wallet }), result => Boolean(result.quote));
+          return reply(res, 201, comparison);
+        }
+        const wallet = walletAddress(data.wallet);
+        return reply(res, 201, await withDesk(wallet, current => current.getQuote({ ...input, wallet }), () => true));
       }
       if (req.method === 'POST' && url.pathname === '/api/approvals') {
         const data = await readBody(req);
@@ -101,8 +127,13 @@ export function createApi(env: Record<string, string>, rpcUrl: string, portal: U
           throw new TradeError('quote_missing', 'Invalid quote ID.');
         }
         const wallet = walletAddress(data.wallet);
-        await desk.approve(data.id, wallet, passkeyProof(data.proof));
-        return reply(res, 200, desk.portfolio(wallet));
+        const id = data.id;
+        const proof = passkeyProof(data.proof);
+        const portfolio = await withDesk(wallet, async current => {
+          await current.approve(id, wallet, proof);
+          return current.portfolio(wallet);
+        }, () => true);
+        return reply(res, 200, portfolio);
       }
       return reply(res, 404, { error: 'Endpoint not found.' });
     } catch (error) {

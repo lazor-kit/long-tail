@@ -3,11 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "vite", "build": "tsc -p tsconfig.json && vite build", "preview": "vite preview" },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json && vite build",
+    "preview": "vite preview"
+  },
   "dependencies": {
     "@lazorkit/long-tail": "0.1.0",
     "@lazorkit/wallet": "4.0.0-next.1",
     "@solana/web3.js": "1.99.0",
+    "@vercel/blob": "2.6.1",
     "buffer": "6.0.3",
     "react": "19.3.0",
     "react-dom": "19.3.0"
