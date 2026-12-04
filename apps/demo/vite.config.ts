@@ -2,17 +2,17 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type ProxyOptions } from 'vite';
-import { createApi } from './server/api';
+import { appOrigin, createApi } from './server/api';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, root, '');
-  const portal = new URL(env.PORTAL_URL || 'https://portal.lazor.sh');
+  const site = appOrigin(env);
   const rpc = new URL(env.DEVNET_RPC_URL || 'https://api.devnet.solana.com');
   const paymaster = new URL(env.PAYMASTER_URL || 'http://127.0.0.1:8787');
   const paymasterKey = env.PAYMASTER_API_KEY_FILE ? readFileSync(env.PAYMASTER_API_KEY_FILE, 'utf8').trim() : '';
-  const api = createApi(env, rpc.href, portal);
+  const api = createApi(env, rpc.href, site);
   const proxy: Record<string, ProxyOptions> = {
     '/devnet-rpc': {
       target: rpc.origin,
@@ -39,7 +39,7 @@ export default defineConfig(({ mode }) => {
         configurePreviewServer: server => { server.middlewares.use(api); },
       },
     ],
-    define: { global: 'globalThis', __PORTAL_URL__: JSON.stringify(portal.href) },
+    define: { global: 'globalThis', __PASSKEY_RP_ID__: JSON.stringify(site.hostname) },
     resolve: { alias: { buffer: 'buffer/' } },
     optimizeDeps: { include: ['buffer', '@lazorkit/wallet', '@solana/web3.js'] },
     server: { host: 'localhost', port: 4177, strictPort: true, proxy },

@@ -1,14 +1,15 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { TradeError } from '@lazorkit/long-tail';
-import { createApi, readJson, reply } from '../apps/demo/server/api.js';
-import { createBlobStore } from '../apps/demo/server/blob-store.js';
+import { appOrigin, createApi, readJson, reply } from '../apps/demo/server/api.js';
+import { createBlobStore, createPasskeyBlobStore } from '../apps/demo/server/blob-store.js';
 
-const portal = new URL(process.env.PORTAL_URL || 'https://portal.lazor.sh');
+const site = appOrigin(process.env);
 const rpc = new URL(process.env.DEVNET_RPC_URL || 'https://api.devnet.solana.com');
 const paymaster = new URL(process.env.PAYMASTER_URL || 'https://kora.devnet.lazorkit.com');
-const store = process.env.BLOB_STORE_ID || process.env.BLOB_READ_WRITE_TOKEN
-  ? createBlobStore(process.env.VERCEL_ENV ?? 'preview') : undefined;
-const api = createApi(process.env, rpc.href, portal, store);
+const prefix = process.env.VERCEL_ENV ?? 'preview';
+const usesBlob = Boolean(process.env.BLOB_STORE_ID || process.env.BLOB_READ_WRITE_TOKEN);
+const api = createApi(process.env, rpc.href, site, usesBlob ? createBlobStore(prefix) : undefined,
+  usesBlob ? createPasskeyBlobStore(prefix) : undefined);
 
 async function proxyRpc(req: IncomingMessage, res: ServerResponse, target: URL) {
   const origin = req.headers.origin;
@@ -18,10 +19,15 @@ async function proxyRpc(req: IncomingMessage, res: ServerResponse, target: URL) 
 
   try {
     const body = await readJson(req);
+    const apiKey = target === paymaster ? process.env.PAYMASTER_API_KEY : undefined;
     const upstream = await fetch(target, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...(apiKey && { 'x-api-key': apiKey }) },
       body: JSON.stringify(body), signal: AbortSignal.timeout(15_000),
     });
+    if (target === paymaster && (upstream.status === 404 || upstream.status >= 500)) {
+      await upstream.body?.cancel();
+      return reply(res, 503, { error: 'The devnet paymaster is unavailable.', code: 'paymaster_unavailable' });
+    }
     const result = await upstream.text();
     res.writeHead(upstream.status, {
       'Content-Type': upstream.headers.get('content-type') || 'application/json',

@@ -1,10 +1,39 @@
-import { BlobPreconditionFailedError, get, put } from '@vercel/blob';
+import { BlobPreconditionFailedError, del, get, put } from '@vercel/blob';
 import type { PaperDeskState } from '@lazorkit/long-tail';
 import type { PaperStore } from './api.js';
+import type { PasskeyStore } from './paper-passkeys.js';
+
+function readPrivateBlob(pathname: string) {
+  // Use the stored representation's ETag for compare-and-set writes.
+  return get(pathname, { access: 'private', useCache: false, headers: { 'Accept-Encoding': 'identity' } });
+}
+
+export function createPasskeyBlobStore(prefix: string): PasskeyStore {
+  const path = (key: string) => `passkeys/${prefix}/${key}.json`;
+  return {
+    async read<T>(key: string) {
+      const result = await readPrivateBlob(path(key));
+      if (!result) return undefined;
+      return { value: await new Response(result.stream).json() as T, version: result.blob.etag };
+    },
+    async write(key, value) {
+      await put(path(key), JSON.stringify(value), { access: 'private', contentType: 'application/json', allowOverwrite: key.startsWith('credential/') });
+    },
+    async consume(key, version) {
+      try {
+        await del(path(key), { ifMatch: version });
+        return true;
+      } catch (error) {
+        if (error instanceof BlobPreconditionFailedError) return false;
+        throw error;
+      }
+    },
+  };
+}
 
 export function createBlobStore(prefix: string): PaperStore {
   const path = (wallet: string) => `paper/${prefix}/${wallet}.json`;
-  const read = (wallet: string) => get(path(wallet), { access: 'private', useCache: false });
+  const read = (wallet: string) => readPrivateBlob(path(wallet));
 
   return {
     async load(wallet) {

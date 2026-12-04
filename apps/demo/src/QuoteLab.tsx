@@ -1,4 +1,4 @@
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { quoteProviderNames, STANDARD_PREMIUM_BPS, type Asset, type QuoteComparison, type QuoteDecision, type QuoteProvider, type Receipt, type RouteCandidate } from '@lazorkit/long-tail';
 import { assetMarks, coinGecko, providerMarks } from './marks';
 
@@ -117,10 +117,11 @@ function ProviderRow({ provider, route, selected }: {
   );
 }
 
-export function QuoteLab({ asset, issuerMark, connected, comparison, earlier, receipt, seconds, cashUsdc, busy, fetching, signing, connecting, heading, onPrepareApproval, onApprove, onViewReceipt }: {
+export function QuoteLab({ asset, issuerMark, connected, rememberedPasskey, comparison, earlier, receipt, seconds, cashUsdc, busy, fetching, signing, connecting, heading, notice, onPrepareApproval, onApprove, onViewReceipt }: {
   asset: Asset;
   issuerMark: string;
   connected: boolean;
+  rememberedPasskey: boolean;
   comparison: QuoteComparison | undefined;
   earlier?: QuoteDecision;
   receipt: Receipt | undefined;
@@ -131,6 +132,7 @@ export function QuoteLab({ asset, issuerMark, connected, comparison, earlier, re
   signing: boolean;
   connecting: boolean;
   heading: Ref<HTMLHeadingElement>;
+  notice?: ReactNode;
   onPrepareApproval: () => void;
   onApprove: () => void;
   onViewReceipt: () => void;
@@ -194,10 +196,12 @@ export function QuoteLab({ asset, issuerMark, connected, comparison, earlier, re
                 <div className="review-actions">
                   <button className="button primary action-button" disabled={busy} onClick={signable ? onApprove : onPrepareApproval}>
                     {signing ? 'Verifying passkey…' : connecting ? 'Opening passkey…' : fetching ? 'Refreshing quotes…'
-                      : signable ? 'Approve with passkey' : connected ? 'Refresh to approve' : 'Connect passkey to approve'}
+                      : signable ? 'Approve with passkey' : connected ? 'Refresh to approve'
+                        : rememberedPasskey ? 'Use paper passkey' : 'Set up paper passkey'}
                     <span className="action-arrow" aria-hidden="true">→</span>
                   </button>
                   {signable && <span className="review-timer">Expires in {seconds}s</span>}
+                  {!connected && !rememberedPasskey && <p className="review-timer">Creates a passkey for this site to approve simulated orders.</p>}
                 </div>
               )}
           </>
@@ -205,6 +209,7 @@ export function QuoteLab({ asset, issuerMark, connected, comparison, earlier, re
           {fetching ? 'Requesting the same order from DFlow and Jupiter.'
             : 'The SDK picks the highest minimum received within the price limit.'}
         </p>}
+        {notice}
         {reference && <p className="market-meta">
           <span>CoinGecko USDC/USD {usdcReference.format(reference.usdcPriceUsd)}</span>
           {reference.poolSpot ? <a href={`https://explorer.solana.com/address/${reference.poolSpot.address}`}>

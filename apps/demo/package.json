@@ -11,9 +11,12 @@
   "dependencies": {
     "@lazorkit/long-tail": "0.1.0",
     "@lazorkit/wallet": "4.0.0-next.1",
+    "@simplewebauthn/browser": "14.0.0",
+    "@simplewebauthn/server": "14.1.0",
     "@solana/web3.js": "1.99.0",
     "@vercel/blob": "2.6.1",
     "buffer": "6.0.3",
+    "highlight.js": "11.12.0",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },

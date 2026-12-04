@@ -4,6 +4,7 @@ import { verifyWalletMessage } from '@lazorkit/wallet';
 import {
   assets, createMarketClient, createPaperDesk, TradeError, type PaperDeskState, type PasskeyProof,
 } from '@lazorkit/long-tail';
+import { createPaperPasskeys, type PasskeyStore } from './paper-passkeys.js';
 
 function walletAddress(value: unknown): string {
   if (typeof value !== 'string' || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value)) {
@@ -61,7 +62,15 @@ export type PaperStore = {
   save(wallet: string, state: PaperDeskState, version?: string): Promise<boolean>;
 };
 
-export function createApi(env: Record<string, string | undefined>, rpcUrl: string, portal: URL, store?: PaperStore) {
+type Environment = Record<string, string | undefined>;
+
+export function appOrigin(env: Environment): URL {
+  const hosted = env.VERCEL_ENV === 'production' ? env.VERCEL_PROJECT_PRODUCTION_URL : env.VERCEL_URL;
+  return new URL(env.APP_ORIGIN || (hosted ? `https://${hosted}` : 'http://localhost:4177'));
+}
+
+export function createApi(env: Environment, rpcUrl: string, site: URL, store?: PaperStore, passkeyStore?: PasskeyStore) {
+  const passkeys = createPaperPasskeys(site, passkeyStore);
   const connection = new Connection(rpcUrl, 'confirmed');
   const market = createMarketClient({
     dflowKey: env.DFLOW_API_KEY,
@@ -72,10 +81,13 @@ export function createApi(env: Record<string, string | undefined>, rpcUrl: strin
   });
   const config: Parameters<typeof createPaperDesk>[0] = {
     market,
-    verifyApproval: (quote, proof) => verifyWalletMessage({
-      ...proof, connection, cluster: 'devnet', wallet: quote.wallet,
-      rpId: portal.hostname, origin: portal.origin, message: quote.approvalMessage,
-    }),
+    verifyApproval: async (quote, proof) => {
+      const result = await passkeys.verify(quote.wallet, quote.approvalMessage, proof);
+      return result ?? verifyWalletMessage({
+        ...proof, connection, cluster: 'devnet', wallet: quote.wallet,
+        rpId: site.hostname, origin: site.origin, message: quote.approvalMessage,
+      });
+    },
   };
   const desk = createPaperDesk(config);
 
@@ -103,6 +115,12 @@ export function createApi(env: Record<string, string | undefined>, rpcUrl: strin
     }
     if (!url.pathname.startsWith('/api/')) return next();
     try {
+      if (req.method === 'POST' && (url.pathname === '/api/passkey-options' || url.pathname === '/api/passkey-register')) {
+        if (req.headers.origin !== site.origin) return reply(res, 403, { error: 'Open Quote Lab at its configured origin to use passkeys.', code: 'passkey_origin' });
+        if (url.pathname === '/api/passkey-options') return reply(res, 201, await passkeys.options());
+        const data = await readBody(req);
+        return reply(res, 201, await passkeys.register(data.challenge, data.response));
+      }
       if (req.method === 'GET' && url.pathname === '/api/assets') {
         return reply(res, 200, { assets, referenceSource: market.source });
       }
@@ -140,6 +158,9 @@ export function createApi(env: Record<string, string | undefined>, rpcUrl: strin
       if (error instanceof TradeError) {
         const status = error.code.startsWith('market_') ? 502 : error.code === 'capacity' ? 503 : 400;
         return reply(res, status, { error: error.message, code: error.code });
+      }
+      if (url.pathname.startsWith('/api/passkey-')) {
+        return reply(res, 503, { error: 'The paper passkey service is unavailable. Try again.', code: 'passkey_unavailable' });
       }
       return reply(res, 502, { error: 'The devnet or market service is unavailable. Please retry.' });
     }

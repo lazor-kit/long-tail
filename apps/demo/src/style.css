@@ -76,6 +76,10 @@ h1 { font-size: clamp(2.8rem, 5.2vw, 4.65rem); line-height: .96; font-weight: 70
 .hero-description { max-width: 35ch; padding: 3px 0 3px 12px; border-inline-start: 3px solid #c2a7f7; color: var(--muted); font-size: .94rem; line-height: 1.45; }
 .hero-description strong { display: block; margin-bottom: 3px; color: var(--accent); font-size: .82rem; }
 .notice { color: var(--danger); background: var(--danger-surface); border: 1px solid #edc5d5; border-radius: 8px; margin-bottom: 10px; padding: 9px 11px; font-size: .83rem; }
+.notice strong { display: block; font-size: .86rem; }
+.notice p { margin-top: 3px; }
+.notice[data-tone="neutral"] { color: var(--ink); background: var(--selected); border-color: var(--line-strong); }
+.developer-grid .notice, .decision-panel .notice { margin: 10px 0 0; }
 
 .lab-workspace { overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 15px; box-shadow: 0 7px 24px rgb(33 22 49 / 5%); }
 .order { padding: 16px 20px 13px; }
@@ -220,12 +224,16 @@ legend, .field { display: block; padding: 0; margin-bottom: 4px; color: var(--mu
 .sdk-prompt-status { display: block; margin-top: 5px; }
 .sdk-prompt-status textarea { display: block; width: 100%; min-height: 125px; padding: 7px; margin-top: 4px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; font: .79rem/1.45 var(--mono); }
 .sdk-guide .hint code { color: var(--accent); }
-.sdk-code { margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--inset); color: var(--ink); }
-.sdk-code-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 5px 6px 5px 10px; border-bottom: 1px solid var(--line); color: var(--muted); font: .71rem var(--mono); }
-.sdk-code-toolbar .button { min-height: 31px; padding: 4px 7px; white-space: nowrap; }
-.sdk-code pre { margin: 0; padding: 10px; overflow: auto; font: .77rem/1.55 var(--mono); }
-.sdk-code code { font: inherit; }
-.sdk-copy-status { padding: 0 10px 8px; }
+.sdk-code { margin-top: 8px; border: 1px solid #373e47; border-radius: 8px; background: #22272e; color: #cdd9e5; overflow: hidden; }
+.sdk-code-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; border-bottom: 1px solid #373e47; color: #cdd9e5; background: #1c2128; font: .73rem var(--mono); }
+.sdk-code-file { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.sdk-code-file > span { color: #6cb6ff; font-weight: 700; }
+.sdk-code-toolbar .button { min-height: 34px; padding: 4px 9px; white-space: nowrap; color: #cdd9e5; border-color: #444c56; background: #2d333b; }
+.sdk-code-toolbar .button:hover { background: #373e47; }
+.sdk-code pre { margin: 0; padding: 12px; overflow: auto; max-height: 27rem; font: .79rem/1.65 var(--mono); }
+.sdk-code pre code.hljs { display: inline; padding: 0; overflow: visible; background: transparent; font: inherit; }
+.sdk-code pre:focus-visible { outline-offset: -3px; }
+.sdk-copy-status { padding: 0 10px 8px; color: #cdd9e5; }
 .sdk-server { margin-top: 3px; }
 .sdk-server > summary { color: var(--accent); cursor: pointer; font-size: .76rem; font-weight: 690; }
 .sdk-server > .hint { margin-top: 6px; }

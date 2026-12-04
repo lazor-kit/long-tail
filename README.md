@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-Open [http://localhost:4177](http://localhost:4177). Passkey approval and the sponsored transfer require a LazorKit devnet portal and Kora paymaster. In the LazorKit workspace, start the sibling local stack, copy the sample configuration, and restart the demo.
+Open [http://localhost:4177](http://localhost:4177). Live comparisons and paper passkeys are available from this single origin. For the optional sponsored devnet transfer, start the sibling local stack, copy the sample configuration, and restart the demo.
 
 ```sh
 ../local-stack/start.sh
@@ -21,12 +21,12 @@ cp apps/demo/.env.example apps/demo/.env.local
 npm run dev
 ```
 
-The local portal and Kora listen on `5310` and `8791`. Use `localhost` in the browser for the local portal's passkey. If you run your own portal and paymaster, set their URLs and optional API key file in `apps/demo/.env.local`.
+The local Kora paymaster listens on `8791`. Set `APP_ORIGIN` if you use a different demo origin. The app uses its own RP ID for both the paper passkey and the LazorKit embedded devnet wallet.
 
-1. Choose **USO · United States Oil Fund**, select **5 USDC**, and select **Get live quotes**. The demo applies a **1.00% maximum premium** to both routes at every order size.
-2. For an eligible comparison, select **Connect passkey to approve**. The demo requests a new wallet-bound quote after connecting. Check the selected route and minimum quantity, then select **Approve with passkey**. The server verifies the passkey before recording a simulated receipt. The signing window is up to 90 seconds and requires a fresh reference price.
+1. Choose **LULU · Lululemon**, select **5 USDC**, and select **Get live quotes**. The demo applies a **1.00% maximum premium** to both routes at every order size.
+2. For an eligible comparison, select **Set up paper passkey**. The demo uses WebAuthn on its own origin and requests a fresh quote for this paper account. Check the route and minimum quantity, then select **Approve with passkey**. The server verifies the signed quote before recording a simulated receipt. The signing window is up to 90 seconds and requires a fresh reference price.
 3. Switch to **980 USDC** and compare again. The route table shows the venues, expected and minimum quantities, worst-case unit price, and decision for both providers. After you compare a second size, the **Price impact** chart places the current and previous quotes against the same 1% ceiling. Recheck both sizes before recording because prices and liquidity are live.
-4. For the optional paymaster test under **Developer tools**, fund the test vault with a small amount of devnet SOL. In this workspace, `../local-stack/fund.sh <vault-address> 0.001` uses the devnet test fee payer. **Run sponsored transfer** sends one lamport back to the paymaster. The demo reads the confirmed transaction back and displays the verified fee payer, fee and Explorer link.
+4. For the optional paymaster test under **Developer tools**, select **Connect devnet wallet** to create or open a LazorKit embedded wallet. Fund the test vault with a small amount of devnet SOL. In this workspace, `../local-stack/fund.sh <vault-address> 0.001` uses the devnet test fee payer. **Run sponsored transfer** sends one lamport back to the paymaster. The demo reads the confirmed transaction and displays the verified fee payer, fee and Explorer link.
 
 ## How CoinGecko API is used
 
@@ -74,9 +74,11 @@ For a local production-bundle preview, set `apps/demo/.env.local` before buildin
 
 ## Deploy to Vercel
 
-Deploy from the repository root. `vercel.json` builds the npm workspace and serves the same quote and approval API through a Node.js function. The hosted defaults use the LazorKit portal and paymaster on devnet. The local paymaster API key file stays on the local stack.
+Deploy from the repository root. `vercel.json` builds the npm workspace and serves the quote and approval API through a Node.js function. On Vercel, the default production RP ID is the production hostname. For a custom domain, set `APP_ORIGIN` to the public HTTPS origin before registering passkeys. Keep that hostname stable across deployments.
 
-Connect a private Vercel Blob store to the project to keep wallet-bound quotes and paper receipts across function invocations. Vercel supplies `BLOB_READ_WRITE_TOKEN` for the store. Production and preview use separate paths. Local development uses an in-memory ledger.
+Paper approval uses the app's WebAuthn credential. The optional devnet test uses a LazorKit embedded wallet on the same RP ID and a Solana devnet paymaster. Set `PAYMASTER_URL` to a working devnet Kora endpoint and `PAYMASTER_API_KEY` on the server if the service requires it.
+
+Connect a private Vercel Blob store to the project to keep paper passkey public credentials, quotes and receipts across function invocations. Vercel supplies `BLOB_READ_WRITE_TOKEN` for the store. Production and preview use separate paths. Local development uses in-memory stores.
 
 ```sh
 vercel link

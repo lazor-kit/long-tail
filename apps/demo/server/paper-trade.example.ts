@@ -3,7 +3,7 @@ import { verifyWalletMessage } from '@lazorkit/wallet';
 import { Connection } from '@solana/web3.js';
 
 const connection = new Connection(process.env.DEVNET_RPC_URL ?? 'https://api.devnet.solana.com');
-const portal = new URL(process.env.PORTAL_URL ?? 'https://portal.lazor.sh');
+const site = new URL(process.env.APP_ORIGIN ?? 'http://localhost:4177');
 
 const desk = createPaperDesk({
   market: createMarketClient({
@@ -14,7 +14,7 @@ const desk = createPaperDesk({
   }),
   verifyApproval: (quote, proof) => verifyWalletMessage({
     ...proof, connection, cluster: 'devnet', wallet: quote.wallet,
-    rpId: portal.hostname, origin: portal.origin, message: quote.approvalMessage,
+    rpId: site.hostname, origin: site.origin, message: quote.approvalMessage,
   }),
 });
 
