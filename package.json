@@ -11,5 +11,8 @@
     "test": "npm run build -w @lazorkit/long-tail && node --test packages/sdk/test/*.test.mjs"
   },
   "devDependencies": { "typescript": "5.9.3" },
-  "overrides": { "rpc-websockets": "9.3.8" }
+  "overrides": {
+    "rpc-websockets": "9.3.8",
+    "@vercel/cli-config": { "zod": "4.6.7" }
+  }
 }
