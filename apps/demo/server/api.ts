@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Connection, PublicKey } from '@solana/web3.js';
 import { verifyWalletMessage } from '@lazorkit/wallet';
 import {
-  assets, createMarketClient, createPaperDesk, TradeError, type PaperDeskState, type PasskeyProof,
+  assets, createMarketClient, createPaperDesk, TradeError, type MarketClient, type PaperDeskState, type PasskeyProof,
 } from '@lazorkit/long-tail';
 import { createPaperPasskeys, type PasskeyStore } from './paper-passkeys.js';
 
@@ -69,10 +69,10 @@ export function appOrigin(env: Environment): URL {
   return new URL(env.APP_ORIGIN || (hosted ? `https://${hosted}` : 'http://localhost:4177'));
 }
 
-export function createApi(env: Environment, rpcUrl: string, site: URL, store?: PaperStore, passkeyStore?: PasskeyStore) {
+export function createApi(env: Environment, rpcUrl: string, site: URL, store?: PaperStore, passkeyStore?: PasskeyStore, marketOverride?: MarketClient) {
   const passkeys = createPaperPasskeys(site, passkeyStore);
   const connection = new Connection(rpcUrl, 'confirmed');
-  const market = createMarketClient({
+  const market = marketOverride ?? createMarketClient({
     dflowKey: env.DFLOW_API_KEY,
     jupiterKey: env.JUPITER_API_KEY,
     coinGeckoKey: env.COINGECKO_API_KEY,

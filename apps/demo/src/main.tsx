@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LazorkitProvider, Paymaster, useWallet, useWalletStore } from '@lazorkit/wallet';
 import { Connection, PublicKey, SystemProgram } from '@solana/web3.js';
-import { startAuthentication, startRegistration, type PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser';
+import { startRegistration, type PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser';
 import { assets, PAPER_CASH_USDC, quoteProviderNames, type Asset, type QuoteComparison, type QuoteDecision, type Receipt } from '@lazorkit/long-tail';
-import { formatPremium, QuoteLab } from './QuoteLab';
+import { formatPremium, OrderDecision, QuoteLab, ReferencePrice } from './QuoteLab';
 import { SdkGuide } from './SdkGuide';
-import { assetMarks, coinGecko, geckoTerminal, issuerMarks, lazorKit } from './marks';
+import { assetMarks, coinGecko, geckoTerminal, lazorKit } from './marks';
+import { paperProof } from './paper-proof';
 import './style.css';
 
 declare const __PASSKEY_RP_ID__: string;
@@ -15,8 +16,8 @@ const rpcUrl = new URL('/devnet-rpc', location.origin).href;
 const paymasterConfig = { paymasterUrl: new URL('/paymaster', location.origin).href };
 const connection = new Connection(rpcUrl, 'confirmed');
 const devnetGenesis = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';
+const recordedKoraTransfer = 'https://explorer.solana.com/tx/2pYWxXnJq27okBW3U4ZYQja4iH1F7Emh8Fw3HghPcFpp3ifBZ5YNUAs4EoHQ1e7uZXefF5m5vNk67FKmuGAnbnKd?cluster=devnet';
 const localTime = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-const quantity = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 const cash = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const emptyPortfolio = { cashUsdc: PAPER_CASH_USDC, trades: [] as Receipt[] };
 
@@ -24,6 +25,8 @@ type Portfolio = typeof emptyPortfolio;
 type DevnetReceipt = { signature: string; payer: string; fee: number | null };
 type Operation = 'connect' | 'quote' | 'approval' | 'devnet';
 type PaperAccount = { account: string; credentialId: string };
+type OrderInput = { symbol: Asset['symbol']; usdc: string };
+const sampleOrder: OrderInput = { symbol: 'LULU', usdc: '5' };
 type Notice = { title: string; detail: string; tone: 'error' | 'neutral' };
 const paperKey = 'long-tail-paper-passkey';
 const paperDisconnectedKey = 'long-tail-paper-disconnected';
@@ -79,16 +82,6 @@ function errorNotice(error: unknown, operation: Operation): Notice {
   return { title, detail, tone: 'error' };
 }
 
-async function paperProof(message: string, credentialId: string) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(message));
-  const challenge = btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  const { response } = await startAuthentication({ optionsJSON: {
-    challenge, rpId: __PASSKEY_RP_ID__, userVerification: 'required', allowCredentials: [{ type: 'public-key', id: credentialId }],
-  } });
-  return { credentialId, signedPayload: challenge, signature: response.signature,
-    authenticatorDataBase64: response.authenticatorData, clientDataJsonBase64: response.clientDataJSON };
-}
-
 function shorten(value: string) {
   return `${value.slice(0, 5)}…${value.slice(-5)}`;
 }
@@ -107,7 +100,7 @@ function App() {
   const account = paperAccount?.account || vault;
   const [availableAssets, setAvailableAssets] = useState<readonly Asset[]>(assets);
   const [selectedSymbol, setSymbol] = useState<Asset['symbol']>('LULU');
-  const [usdc, setUsdc] = useState('5');
+  const [usdc, setUsdc] = useState('');
   const [comparison, setComparison] = useState<QuoteComparison>();
   const [sizeChecks, setSizeChecks] = useState<QuoteDecision[]>([]);
   const [portfolio, setPortfolio] = useState<Portfolio>(emptyPortfolio);
@@ -119,15 +112,16 @@ function App() {
   const locked = useRef(false);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const receiptList = useRef<HTMLDetailsElement>(null);
+  const sdkGuide = useRef<HTMLDetailsElement>(null);
+  const stockPicker = useRef<HTMLDetailsElement>(null);
+  const stockToggle = useRef<HTMLElement>(null);
   const currentQuote = comparison?.quote?.wallet === account ? comparison.quote : undefined;
   const receipt = portfolio.trades.find(item => item.quote.id === currentQuote?.id);
   const expiresAt = currentQuote?.expiresAt;
   const seconds = Math.max(0, Math.ceil(((expiresAt ?? 0) - now) / 1000));
   const asset = availableAssets.find(item => item.symbol === selectedSymbol) ?? availableAssets[0];
   const { symbol } = asset;
-  const suggestedAmounts = symbol === 'LULU' || symbol === 'USO' ? ['5', '980'] : ['10', '1000'];
   const earlier = sizeChecks.find(item => item.asset.mint === asset.mint && Number(item.usdc) !== Number(usdc));
-  const compareLabel = busy === 'quote' ? 'Fetching live quotes…' : comparison ? 'Refresh quotes' : 'Get live quotes';
 
   useEffect(() => {
     if (!expiresAt || receipt) return;
@@ -147,7 +141,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (comparison) reviewHeading.current?.focus();
+    if (comparison) reviewHeading.current?.focus({ preventScroll: true });
   }, [comparison]);
 
   useEffect(() => {
@@ -183,6 +177,15 @@ function App() {
     setNotice(undefined);
   }
 
+  function openSdkGuide() {
+    if (sdkGuide.current) sdkGuide.current.open = true;
+  }
+
+  function closeStockPicker() {
+    stockToggle.current?.focus();
+    if (stockPicker.current) stockPicker.current.open = false;
+  }
+
   function rememberPaperAccount(value?: PaperAccount) {
     setPaperAccount(value);
     if (value) setRememberedPaperAccount(value);
@@ -207,9 +210,11 @@ function App() {
     });
   }
 
-  async function loadComparison(address?: string) {
+  async function loadComparison(address?: string, order: OrderInput = { symbol, usdc }) {
     try {
-      const next = await api<QuoteComparison>('/api/quote-lab', { wallet: address, symbol, usdc, risk: 'standard' });
+      const next = await api<QuoteComparison>('/api/quote-lab', {
+        wallet: address, symbol: order.symbol, usdc: Number(order.usdc).toFixed(2), risk: 'standard',
+      });
       setNow(Date.now());
       setComparison(next);
       if (next.status === 'ready' || next.status === 'price_deviation') {
@@ -222,8 +227,15 @@ function App() {
     }
   }
 
-  function requestQuote() {
-    void run('quote', () => loadComparison(account || undefined));
+  function requestQuote(order?: OrderInput) {
+    void run('quote', () => loadComparison(account || undefined, order));
+  }
+
+  function trySampleQuote() {
+    setSymbol(sampleOrder.symbol);
+    setUsdc(sampleOrder.usdc);
+    resetQuote();
+    requestQuote(sampleOrder);
   }
 
   function prepareApproval() {
@@ -249,7 +261,7 @@ function App() {
     void run('approval', async () => {
       const credentialId = paperAccount?.credentialId ?? useWalletStore.getState().wallet?.credentialId;
       if (!credentialId) throw new ApiError('Connect your passkey and request a fresh quote.');
-      const signed = paperAccount ? await paperProof(currentQuote.approvalMessage, credentialId) : await wallet.signMessage(currentQuote.approvalMessage);
+      const signed = paperAccount ? await paperProof(currentQuote.approvalMessage, credentialId, __PASSKEY_RP_ID__) : await wallet.signMessage(currentQuote.approvalMessage);
       const updated = await api<Portfolio>('/api/approvals', {
         id: currentQuote.id, wallet: account, proof: { ...signed, credentialId },
       });
@@ -291,11 +303,10 @@ function App() {
       <header className="top">
         <div className="top-inner">
           <a className="brand" href="/" aria-label="Long Tail by LazorKit">
-            <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>
-            <span className="brand-text">Long Tail <small><img src={lazorKit} alt="" width="15" height="15" /> by LazorKit</small></span>
+            <img src={lazorKit} alt="" width="25" height="25" /> Long Tail <small>Quote Lab</small>
           </a>
           <div className="top-actions">
-            <a className="sdk-nav" href="#sdk" aria-label="Integrate SDK">Integrate <span aria-hidden="true">↘</span></a>
+            <a className="sdk-nav" href="#sdk" onClick={openSdkGuide}>SDK docs</a>
             {account && <button className="button quiet wallet-button" disabled={Boolean(busy)}
               onClick={() => void run('connect', async () => { rememberPaperAccount(); if (vault) await wallet.disconnect(); })}>
               <span className="connected-dot" aria-hidden="true" /> <span className="wallet-address">{paperAccount ? 'Paper passkey' : shorten(vault)}</span> Disconnect
@@ -305,67 +316,91 @@ function App() {
       </header>
 
       <main>
-        <section className="hero">
-          <h1>Stock routing for apps</h1>
-          <p className="hero-description"><strong>Long Tail TypeScript SDK</strong>Compare live quotes for tokenized stocks, pick a route within your price limit, and request passkey approval.</p>
-        </section>
-
-        {notice?.operation === 'quote' && <NoticeBanner message={notice.message} />}
+        <header className="demo-intro">
+          <div>
+            <h1>Add tokenized stock routing to your app</h1>
+            <p>Long Tail is a TypeScript SDK for Solana. Compare live quotes, enforce a price limit, and approve paper orders with a passkey in your own UI.</p>
+          </div>
+          <a className="button intro-action" href="#sdk" onClick={openSdkGuide}>Start integrating</a>
+        </header>
 
         <div className="lab-workspace">
+          <section className="market" aria-label="Stock and reference price">
+            <div className="instrument">
+              <img src={assetMarks[symbol]} alt="" width="44" height="44" />
+              <div>
+                <h2>{asset.name}</h2>
+                <div className="instrument-meta">
+                  <details className="stock-picker" ref={stockPicker} onBlur={event => {
+                    if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+                  }} onKeyDown={event => {
+                    if (event.key === 'Escape' && event.currentTarget.open) closeStockPicker();
+                  }}>
+                    <summary ref={stockToggle} aria-label={`Change stock, ${symbol} selected`}>{symbol}<span aria-hidden="true" /></summary>
+                    <div className="stock-options" role="group" aria-label="Available stocks">
+                      {availableAssets.map(item => (
+                        <button key={item.symbol} type="button" disabled={Boolean(busy)} aria-pressed={symbol === item.symbol}
+                          onClick={() => {
+                            if (symbol !== item.symbol) {
+                              setSymbol(item.symbol);
+                              resetQuote();
+                            }
+                            closeStockPicker();
+                          }}>
+                          <img src={assetMarks[item.symbol]} alt="" width="22" height="22" />
+                          <span>{item.name}</span><strong>{item.symbol}</strong>
+                        </button>
+                      ))}
+                    </div>
+                  </details>
+                  <span>on Solana</span>
+                </div>
+              </div>
+            </div>
+            <ReferencePrice reference={comparison?.reference} />
+          </section>
+
           <form className="order" aria-labelledby="order-ticket" autoComplete="off" onSubmit={event => {
             event.preventDefault();
             requestQuote();
           }}>
             <div className="ticket-heading">
-              <h2 id="order-ticket" tabIndex={-1}>Buy tokenized stock</h2>
-              <div><span className="order-side"><i aria-hidden="true" />Paper trading</span>
-                {account && <span className="paper-balance">Balance <strong data-testid="cash">{cash.format(portfolio.cashUsdc)}</strong> USDC</span>}
+              <h2 id="order-ticket" tabIndex={-1}>Buy {symbol}</h2>
+              <span>Paper trading demo</span>
+            </div>
+            <fieldset className="order-fields" disabled={Boolean(busy)}>
+              <label htmlFor="amount">Spend</label>
+              <div className="input-wrap">
+                <input id="amount" name="amount" type="number" inputMode="decimal" min="1" max={PAPER_CASH_USDC} step="0.01"
+                  required placeholder="0.00" value={usdc} aria-describedby="amount-hint"
+                  onChange={event => { setUsdc(event.target.value); resetQuote(); }} />
+                <span>USDC</span>
               </div>
-            </div>
-            <div className="order-controls">
-              <fieldset className="asset-field" disabled={Boolean(busy)}>
-                <legend>Asset</legend>
-                <div className="assets">
-                  {availableAssets.map(item => (
-                    <button key={item.symbol} type="button" className="asset" aria-pressed={symbol === item.symbol}
-                      aria-label={`${item.symbol} ${item.name}`} title={item.name}
-                      onClick={() => { setSymbol(item.symbol); resetQuote(); }}>
-                      <img src={assetMarks[item.symbol]} alt="" width="23" height="23" />
-                      {item.symbol}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-              <fieldset className="order-fields" disabled={Boolean(busy)}>
-                <label className="field" htmlFor="amount">Spend</label>
-                <div className="input-wrap"><input id="amount" name="amount" inputMode="decimal" value={usdc}
-                  onChange={e => { setUsdc(e.target.value); resetQuote(); }} /><span aria-hidden="true">USDC</span></div>
-              </fieldset>
-              <fieldset className="size-field" disabled={Boolean(busy)}>
-                <legend>Order size</legend>
-                <div className="amount-presets">
-                  {suggestedAmounts.map((amount, index) => <button key={amount} type="button"
-                    className="amount-preset" aria-pressed={Number(usdc) === Number(amount)} aria-label={`${quantity.format(Number(amount))} USDC`}
-                    onClick={() => { setUsdc(amount); resetQuote(); }}>
-                      <span>{index === 0 ? 'Small' : 'Large'}</span>
-                      <strong>{quantity.format(Number(amount))}</strong>
-                  </button>)}
-                </div>
-              </fieldset>
-              <button type="submit" className="button primary action-button order-submit" disabled={Boolean(busy)}>
-                {compareLabel}<span className="action-arrow" aria-hidden="true">→</span>
-              </button>
-            </div>
+              <div className="amount-help">
+                <p id="amount-hint" className="amount-hint">{account ? <>
+                  Paper balance <strong data-testid="cash">{cash.format(portfolio.cashUsdc)}</strong> USDC
+                </> : '1–1,000 paper USDC'}</p>
+                <button className="button ticket-refresh" type="button" onClick={trySampleQuote}>Try a sample quote</button>
+              </div>
+            </fieldset>
+            <OrderDecision comparison={comparison} connected={Boolean(account)} rememberedPasskey={Boolean(rememberedPaperAccount)}
+              receipt={receipt} asset={asset} seconds={seconds} cashUsdc={portfolio.cashUsdc} busy={Boolean(busy)}
+              notice={notice && notice.operation !== 'devnet' && <NoticeBanner message={notice.message} />}
+              fetching={busy === 'quote'} signing={busy === 'approval'} connecting={busy === 'connect'}
+              onPrepareApproval={prepareApproval} onApprove={approveQuote} onViewReceipt={() => {
+                if (receiptList.current) receiptList.current.open = true;
+                if (!receipt) return;
+                const item = document.getElementById('receipt-' + receipt.quote.id)?.querySelector('details');
+                if (item) item.open = true;
+              }} />
           </form>
 
-          <QuoteLab asset={asset} issuerMark={issuerMarks[asset.issuer]} connected={Boolean(account)} rememberedPasskey={Boolean(rememberedPaperAccount)} comparison={comparison} earlier={earlier} receipt={receipt}
-            seconds={seconds} cashUsdc={portfolio.cashUsdc} busy={Boolean(busy)}
-            notice={(notice?.operation === 'connect' || notice?.operation === 'approval') && <NoticeBanner message={notice.message} />}
-            fetching={busy === 'quote'} signing={busy === 'approval'} connecting={busy === 'connect'} heading={reviewHeading}
-            onPrepareApproval={prepareApproval} onApprove={approveQuote} onViewReceipt={() => {
-              if (receiptList.current) receiptList.current.open = true;
-            }} />
+          <QuoteLab asset={asset} comparison={comparison} earlier={earlier} fetching={busy === 'quote'} heading={reviewHeading} />
+        </div>
+
+        <div className="kora-proof">
+          <p><strong>Kora sponsorship</strong><span>Recorded Solana devnet transfer</span></p>
+          <a href={recordedKoraTransfer} target="_blank" rel="noreferrer">View on Explorer</a>
         </div>
 
         <div className="secondary">
@@ -389,7 +424,10 @@ function App() {
                 </dl></details>
               </li>)}</ul>
           </details>}
-          <SdkGuide />
+          <details id="sdk" ref={sdkGuide} className="sdk-section">
+            <summary>Integrate the SDK</summary>
+            <SdkGuide />
+          </details>
           <details className="developer-tools">
             <summary>Developer tools <small>Devnet fee test</small></summary>
             <div className="developer-grid">

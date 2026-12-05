@@ -98,3 +98,39 @@ test('reads the USO/USDC spot from a confirmed Raydium pool with active liquidit
   assert.equal(await market.poolSpot(uso, { decimals: 6, multiplier: '1' }), undefined);
   assert.equal(requests.length, 3);
 });
+
+test('reads the LULU/USDC Whirlpool and rejects a different mint or inactive liquidity', async () => {
+  const lulu = assets.find(item => item.symbol === 'LULU');
+  const state = Buffer.alloc(653);
+  Buffer.from([63, 149, 209, 12, 225, 128, 99, 9]).copy(state);
+  Buffer.from('04fcf1b0e5511e216ba29cf6a052a28e4c21bd1f34bd411ce9bce8524b7e8399', 'hex').copy(state, 101);
+  Buffer.from('c6fa7af3bedbad3a3d65f36aabc97431b1bbe4c2d2f6e0e47ca60203452f5d61', 'hex').copy(state, 181);
+  state.writeBigUInt64LE(1n, 49);
+  state.writeBigUInt64LE(10n, 73);
+  const slot = 477360537;
+  const blockTime = Math.floor(Date.now() / 1000);
+  const market = createMarketClient({ fetch: async (_url, init) => {
+    const request = JSON.parse(init.body);
+    if (request.method === 'getBlockTime') {
+      assert.deepEqual(request.params, [slot]);
+      return Response.json({ result: blockTime });
+    }
+    assert.equal(request.params[0], 'CSHcjToe7v7Z3fZeReoG2zdRSzSvqGNVufvLBXEtTSX5');
+    return Response.json({ result: {
+      context: { slot },
+      value: { owner: 'whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc', executable: false, data: [state.toString('base64'), 'base64'] },
+    } });
+  } });
+  const mint = { decimals: 6, multiplier: '2' };
+  const price = await market.poolSpot(lulu, mint);
+  assert.equal(price.priceUsdc, 50);
+  assert.equal(price.venue, 'Orca Whirlpool');
+  assert.equal(price.observedAt, blockTime * 1000);
+
+  const originalMintByte = state[101];
+  state[101] = 0;
+  assert.equal(await market.poolSpot(lulu, mint), undefined);
+  state[101] = originalMintByte;
+  state.writeBigUInt64LE(0n, 49);
+  assert.equal(await market.poolSpot(lulu, mint), undefined);
+});

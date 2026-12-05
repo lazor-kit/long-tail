@@ -1,5 +1,5 @@
 import { POOL_SPOT_MAX_AGE_MS, REFERENCE_MAX_AGE_MS, scaledAmount, TradeError, type Asset, type MarketClient } from './market.js';
-import type { PoolSpot } from './raydium.js';
+import type { PoolSpot } from './pool-spot.js';
 
 export type QuoteProvider = 'dflow' | 'jupiter';
 export type RiskProfile = 'standard' | 'strict';
@@ -96,7 +96,7 @@ export async function compareRoutes(
         priceUsd: poolSpot.priceUsdc * usdcReference.value,
         usdcPriceUsd: usdcReference.value,
         lastTradeAt: reference?.lastTradeAt ?? 0,
-        source: 'Raydium CLMM spot · CoinGecko USDC/USD',
+        source: `${poolSpot.venue ?? 'Raydium CLMM'} spot · CoinGecko USDC/USD`,
         poolSpot,
       };
     }

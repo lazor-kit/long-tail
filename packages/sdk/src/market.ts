@@ -1,4 +1,4 @@
-import { readRaydiumSpot } from './raydium.js';
+import { readPoolSpot } from './pool-spot.js';
 
 export const assets = [
   { symbol: 'AAPLx', name: 'Apple', issuer: 'xStocks', mint: 'XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp' },
@@ -84,6 +84,7 @@ export const POOL_SPOT_MAX_AGE_MS = 90_000;
 const QUOTE_SLIPPAGE_BPS = 50;
 // The USO/USDC Raydium CLMM pool independently observed by GeckoTerminal.
 const USO_USDC_POOL = 'GjkPpgKRki76BraFQJev5pWh7JE6cpRtnRUv8msL3vkH';
+const LULU_USDC_POOL = 'CSHcjToe7v7Z3fZeReoG2zdRSzSvqGNVufvLBXEtTSX5';
 
 function recentActivity(activity: PoolActivity | undefined, observedAt: number): number {
   const window = activity?.m5;
@@ -302,8 +303,8 @@ export function createMarketClient(config: MarketConfig = {}) {
     },
 
     async poolSpot(asset: Asset, mint: { decimals: number; multiplier: string }) {
-      if (asset.symbol !== 'USO') return;
-      return readRaydiumSpot(mainnetRpc, USO_USDC_POOL, asset.mint, USDC, mint.decimals, mint.multiplier);
+      if (asset.symbol === 'LULU') return readPoolSpot(mainnetRpc, LULU_USDC_POOL, asset.mint, USDC, mint.decimals, mint.multiplier, 'orca');
+      if (asset.symbol === 'USO') return readPoolSpot(mainnetRpc, USO_USDC_POOL, asset.mint, USDC, mint.decimals, mint.multiplier, 'raydium');
     },
 
     async price(asset: Asset) {

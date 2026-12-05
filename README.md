@@ -1,32 +1,50 @@
 # Long Tail by LazorKit
 
-Long Tail is a TypeScript SDK for routing tokenized equity orders on Solana. Quote Lab is its React demo. It compares live DFlow AMM and Jupiter Metis quotes, applies a price policy using CoinGecko data, and verifies a LazorKit passkey signature before recording a simulated receipt.
+Long Tail is a TypeScript SDK for routing tokenized equity orders in your own Solana app. Quote Lab is its React demo. The SDK compares DFlow AMM and Jupiter Metis, checks quotes against a CoinGecko reference, and binds eligible paper orders to a passkey approval and simulated receipt.
 
-[Open the hosted Quote Lab](https://lazorkit-long-tail.vercel.app/)
+[Open the hosted Quote Lab](https://lazorkit-long-tail.vercel.app/) · [Download the standalone quickstart](https://lazorkit-long-tail.vercel.app/quickstart/long-tail-starter.tgz)
 
-## Run the demo
+## Try Quote Lab
 
-Use Node 22 or later. To compare live quotes in a standalone checkout, run:
+1. Click **Try a sample quote** to request live quotes for LULU at 5 USDC. The chart compares the routes against the same **1.00% maximum premium** using each route's minimum output.
+2. For an eligible comparison, click **Set up paper passkey**. Quote Lab enrolls a WebAuthn credential for the current site and gets a fresh, account-bound quote. Check the minimum to receive, then select **Approve with passkey**. The server verifies the signature and records a simulated receipt.
+3. Enter 980 USDC and request another quote to test the price limit. Open **Quote details** for the venues, price, and previous quote. Live results change with the market. The standalone quickstart below gives you a repeatable approval and block.
+
+![Quote Lab with the integration and sample quote actions](docs/screenshots/demo-start.png)
+
+## Quickstart from a fresh project
+
+Use Node.js 22 or later. Click **Start integrating** in Quote Lab for the download and commands, or run the commands below in a terminal.
 
 ```sh
+mkdir long-tail-quickstart && cd long-tail-quickstart &&
+curl -fLO https://lazorkit-long-tail.vercel.app/quickstart/long-tail-starter.tgz &&
+tar -xzf long-tail-starter.tgz &&
+npm install && npm run quote
+```
+
+The terminal prints a LULU comparison with both routes, `status: "ready"`, `selectedProvider: "dflow"`, and `quote: null`. This step uses sample market data and a guest order. The starter includes the SDK package, its browser and server code, and a README describing both flows.
+
+```sh
+npm run dev
+```
+
+Open [http://localhost:4188](http://localhost:4188) in a passkey-capable browser. Compare 5 USDC, set up a paper passkey, and approve to see a simulated receipt. Then compare 980 USDC to see both sample routes blocked at 1.00%. Keep `localhost` as the hostname for the passkey relying party. Run `npm run quote:live` or `npm run dev:live` in the starter to switch to live market data.
+
+## Run the public repo locally
+
+```sh
+git clone https://github.com/lazor-kit/long-tail.git
+cd long-tail
 npm ci
-npm run dev
+npm test
+npm run build
+npm run preview
 ```
 
-Open [http://localhost:4177](http://localhost:4177). Live comparisons and paper passkeys are available from this single origin. For the optional sponsored devnet transfer, start the sibling local stack, copy the sample configuration, and restart the demo.
+Open [http://localhost:4177](http://localhost:4177). The build also generates the downloadable quickstart under `apps/demo/dist/quickstart/`. Use `npm run dev` for hot reload. The live comparisons and paper passkeys work on this single origin. Provider keys can be set in `apps/demo/.env.local` using [the example configuration](apps/demo/.env.example). Set `APP_ORIGIN` if you use a different demo origin.
 
-```sh
-../local-stack/start.sh
-cp apps/demo/.env.example apps/demo/.env.local
-npm run dev
-```
-
-The local Kora paymaster listens on `8791`. Set `APP_ORIGIN` if you use a different demo origin. The app uses its own RP ID for both the paper passkey and the LazorKit embedded devnet wallet.
-
-1. Choose **LULU · Lululemon**, select **5 USDC**, and select **Get live quotes**. The demo applies a **1.00% maximum premium** to both routes at every order size.
-2. For an eligible comparison, select **Set up paper passkey**. The demo uses WebAuthn on its own origin and requests a fresh quote for this paper account. Check the route and minimum quantity, then select **Approve with passkey**. The server verifies the signed quote before recording a simulated receipt. The signing window is up to 90 seconds and requires a fresh reference price.
-3. Switch to **980 USDC** and compare again. The route table shows the venues, expected and minimum quantities, worst-case unit price, and decision for both providers. After you compare a second size, the **Price impact** chart places the current and previous quotes against the same 1% ceiling. Recheck both sizes before recording because prices and liquidity are live.
-4. For the optional paymaster test under **Developer tools**, select **Connect devnet wallet** to create or open a LazorKit embedded wallet. Fund the test vault with a small amount of devnet SOL. In this workspace, `../local-stack/fund.sh <vault-address> 0.001` uses the devnet test fee payer. **Run sponsored transfer** sends one lamport back to the paymaster. The demo reads the confirmed transaction and displays the verified fee payer, fee and Explorer link.
+For the optional paymaster test, configure a devnet Kora endpoint as described under [Deploy to Vercel](#deploy-to-vercel). In **Developer tools**, connect a LazorKit embedded wallet, fund the vault with test SOL, and select **Run sponsored transfer**. The demo sends one lamport back to the paymaster and displays the verified fee payer, fee and Explorer link.
 
 ## How CoinGecko API is used
 
@@ -34,19 +52,19 @@ CoinGecko provides USD reference prices for both the output mint and USDC. For e
 
 API keys stay on the demo server. With no keys, the demo uses the DFlow developer endpoint, Jupiter's keyless Metis quotes, and a batched GeckoTerminal snapshot from CoinGecko. If the reference pool's five-minute window is quiet, the SDK checks its latest trade for the mint and then looks for another active pool for the same mint. The trade reference requires evidence from the last 15 minutes.
 
-When the USO trade reference is stale or unavailable, Quote Lab can use the spot price of its designated [Raydium USO/USDC pool](https://explorer.solana.com/address/GjkPpgKRki76BraFQJev5pWh7JE6cpRtnRUv8msL3vkH), converted to USD with CoinGecko's USDC reference. It checks the pool program, token pair, active liquidity and the timestamp of the confirmed Solana slot. A spot reference expires after 90 seconds. The comparison and receipt identify the source, and the same 1.00% policy applies to both routes.
+When the trade reference is stale or unavailable, Quote Lab can use the spot price of the designated [Orca LULU/USDC pool](https://www.geckoterminal.com/solana/pools/CSHcjToe7v7Z3fZeReoG2zdRSzSvqGNVufvLBXEtTSX5) or [Raydium USO/USDC pool](https://explorer.solana.com/address/GjkPpgKRki76BraFQJev5pWh7JE6cpRtnRUv8msL3vkH). It converts the spot price to USD with CoinGecko's USDC reference and checks the pool program, token pair, active liquidity and timestamp of the confirmed Solana slot. A spot reference expires after 90 seconds. The comparison and receipt identify the source, and the same 1.00% policy applies to both routes.
 
 ## How Solana is used
 
-The token mints and their Scaled UI Amount multipliers come from Solana mainnet, where both routers obtain their AMM quotes. Jupiter's quote request selects the Metis router. Both providers receive the same input and output mints, exact input amount, and 50 bps slippage setting. Passkey verification looks up the LazorKit vault authority on Solana devnet. The optional sponsored devnet transfer verifies Kora's fee payer against the confirmed Solana transaction.
+The token mints and their Scaled UI Amount multipliers come from Solana mainnet, where both routers obtain their AMM quotes. Jupiter's quote request selects the Metis router. Both providers receive the same input and output mints, exact input amount, and 50 bps slippage setting. The embedded-wallet verifier looks up the LazorKit vault authority on Solana devnet. The optional sponsored devnet transfer verifies Kora's fee payer against the confirmed Solana transaction.
 
-The demo server's ledger is in memory and starts each vault at 1,000 paper USDC. A restart clears the trade history. Routes and reference prices use live data. Receipts, balances and equity fills are simulated.
+Each paper account starts with 1,000 paper USDC. Local builds and the quickstart keep their ledger in memory. The hosted demo uses private Vercel Blob storage for persistence. Quote Lab uses live routes and reference prices. Receipts, balances and equity fills are simulated.
 
 The demo bundles its logos locally. Token and issuer marks come from the [xStocks asset metadata](https://docs.xstocks.fi/apis/openapi/assets/list_public_assets), [xStocks brand kit](https://docs.xstocks.fi/docs/media-and-brand-kit) and [Backpack asset catalog](https://eu.backpack.exchange/de/tokenized-stocks/assets). Integration marks come from [DFlow](https://dflow.net/), the [Jupiter developer docs](https://developers.jup.ag/docs/resources/brand-kit), the [CoinGecko and GeckoTerminal brand kit](https://brand.coingecko.com/resources/brand-kit) and the LazorKit workspace.
 
 ## Use the SDK
 
-Select **Copy integration prompt** in the demo to pass the integration steps and reference file paths to a coding assistant. The optional **View TypeScript examples** panel includes the React hook and server code.
+In an existing Node project, install `vendor/long-tail-sdk.tgz` from the downloaded quickstart with `npm install /path/to/long-tail-quickstart/vendor/long-tail-sdk.tgz`. Select **Copy integration prompt** in Quote Lab to hand the download link and steps to a coding assistant. **View LazorKit wallet examples** includes the wallet hook and verifier for existing apps.
 
 `packages/sdk` builds to ESM with TypeScript declarations and no framework dependency. The demo consumes it as an npm workspace package. Call `createMarketClient()` with server-side credentials if available, and pass it to `createPaperDesk()` with a verifier that uses the connected wallet's public credential. The comparison contains both routes and its decision. An eligible decision includes the wallet-bound message to sign.
 
@@ -61,7 +79,7 @@ const receipt = await desk.approve(quote.id, vaultAddress, proof);
 const portfolio = desk.portfolio(vaultAddress);
 ```
 
-The demo implements the verifier in `apps/demo/server/api.ts` using LazorKit's `verifyWalletMessage`. Approval is tied to the quote and vault. Expiry, price rules, and paper cash are checked on the server. Repeated approvals return the existing receipt.
+The demo verifies its site-bound paper credentials through WebAuthn and its embedded LazorKit wallet signatures through `verifyWalletMessage`. Approval is tied to the quote and account. Expiry, price rules, and paper cash are checked on the server. Repeated approvals return the existing receipt.
 
 ```sh
 npm test
@@ -70,7 +88,7 @@ npm run preview
 npm pack -w @lazorkit/long-tail
 ```
 
-For a local production-bundle preview, set `apps/demo/.env.local` before building. Preview uses the demo server's market API, devnet RPC and paymaster proxy. Its loopback defaults are for local development.
+Preview serves the demo's market API, devnet RPC and paymaster proxy. The default origin and paymaster URL point to localhost for local development.
 
 ## Deploy to Vercel
 
@@ -111,7 +129,6 @@ The passkey signed the selected route, mint and minimum amount of 0.047878 LULU.
 
 On 3 December 2026, the built preview ran in Chromium with a virtual WebAuthn authenticator. A fresh devnet vault approved one live 10 USDC paper quote each for AAPLx, NVDAx, and SPYx. The portal showed the matching quote ID and asset for each signature. The server recorded three receipts, left 970 paper USDC, and returned the existing receipt and unchanged balance when each approval was replayed. This run used the public DFlow developer and GeckoTerminal endpoints.
 
-- [Demo start and supported assets](docs/screenshots/demo-start.png)
 - [Three verified paper receipts](docs/screenshots/three-passkey-receipts.png)
 
 In a separate sponsored transfer test, a test vault returned one lamport to the devnet paymaster. The [finalized devnet transaction](https://explorer.solana.com/tx/3RZxRuLiUWLuv1hbT7V6SXCamnKu3A79eG91iVuNnmHMQY5w8npdhgJCtxD2xseVHdX1Br2stqiqfRcJfZH6Src3?cluster=devnet) shows 10,000 lamports in network fees, paid by the configured Kora fee payer.

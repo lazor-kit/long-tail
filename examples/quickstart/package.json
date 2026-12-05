@@ -1,0 +1,23 @@
+{
+  "name": "long-tail-quickstart",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "quote": "node quote.mjs",
+    "quote:live": "node quote.mjs --live",
+    "dev": "vite --host localhost --port 4188 --strictPort",
+    "dev:live": "vite --mode live --host localhost --port 4188 --strictPort"
+  },
+  "dependencies": {
+    "@lazorkit/long-tail": "file:vendor/long-tail-sdk.tgz",
+    "@lazorkit/wallet": "4.0.0-next.1",
+    "@simplewebauthn/browser": "14.0.0",
+    "@simplewebauthn/server": "14.1.0",
+    "@solana/web3.js": "1.99.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": { "vite": "6.4.6" },
+  "overrides": { "rpc-websockets": "9.3.8" }
+}
