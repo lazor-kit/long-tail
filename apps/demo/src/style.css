@@ -96,8 +96,9 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .stock-options button strong { color: var(--accent); font-size: .75rem; }
 .reference { text-align: right; flex: none; }
 .reference strong { font-size: clamp(1.25rem, 3vw, 1.875rem); line-height: 1.1; font-weight: 600; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
-.reference > span { display: flex; align-items: center; justify-content: flex-end; gap: 5px; margin-top: 5px; color: var(--muted); font-size: .75rem; white-space: nowrap; }
-.reference img { border-radius: 50%; }
+.reference-source { display: flex; align-items: center; justify-content: flex-end; gap: 5px; margin-top: 5px; color: var(--muted); font-size: .75rem; text-underline-offset: 2px; }
+.reference-source:hover { color: var(--accent); }
+.reference-source img { flex: none; border-radius: 50%; }
 
 .quotes { grid-area: quotes; border-top: 1px solid var(--line); padding-top: 18px; min-width: 0; }
 .quotes h2, .ticket-heading h2 { font-size: 1.3125rem; letter-spacing: -.045em; line-height: 1.2; font-weight: 600; }
@@ -273,7 +274,8 @@ footer img { flex: none; object-fit: contain; }
   .market { gap: 9px; }
   .instrument { gap: 8px; }
   .instrument > img { width: 31px; height: 31px; }
-  .instrument-meta, .reference > span { font-size: .6875rem; }
+  .reference { max-width: 46%; }
+  .instrument-meta, .reference-source { font-size: .6875rem; }
   .stock-options { left: -39px; }
   .quote-plot { grid-template-columns: max-content minmax(0, 1fr) 47px; }
   .route-name { gap: 5px; }

@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode, Ref } from 'react';
 import { quoteProviderNames, STANDARD_PREMIUM_BPS, type Asset, type QuoteComparison, type QuoteDecision, type Receipt, type RouteCandidate } from '@lazorkit/long-tail';
-import { coinGecko, issuerMarks, providerMarks } from './marks';
+import { coinGecko, geckoTerminal, issuerMarks, providerMarks } from './marks';
 
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const usdcReference = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 4 });
@@ -23,14 +23,27 @@ function axisLabel(bps: number) {
   return `${bps / 100}%`;
 }
 
-export function ReferencePrice({ reference }: { reference?: QuoteDecision['reference'] }) {
+export function marketAttribution(source: string) {
+  return source.startsWith('GeckoTerminal')
+    ? { name: 'GeckoTerminal', href: 'https://www.geckoterminal.com/', logo: geckoTerminal }
+    : { name: 'CoinGecko', href: 'https://www.coingecko.com/en/api/', logo: coinGecko };
+}
+
+export function ReferencePrice({ reference, marketSource }: {
+  reference?: QuoteDecision['reference'];
+  marketSource: string;
+}) {
+  const pool = reference?.poolSpot;
+  const attribution = marketAttribution(pool ? marketSource : reference?.source ?? marketSource);
+  const href = pool ? `https://explorer.solana.com/address/${pool.address}` : attribution.href;
+  const label = pool ? `${pool.venue ?? 'Raydium'} spot reference` : `${attribution.name} reference`;
   return (
     <div className="reference">
       <strong>{reference ? dollars.format(reference.priceUsd) : '—'}</strong>
-      <span>
-        {!reference?.poolSpot && <img src={coinGecko} alt="" width="14" height="14" />}
-        {reference?.poolSpot ? `${reference.poolSpot.venue ?? 'Raydium'} spot reference` : 'CoinGecko reference'}
-      </span>
+      <a className="reference-source" href={href} target="_blank" rel="noreferrer">
+        {!pool && <img src={attribution.logo} alt="" width="14" height="14" />}
+        <span>{label}</span>
+      </a>
     </div>
   );
 }

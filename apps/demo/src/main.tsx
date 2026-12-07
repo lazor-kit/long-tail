@@ -4,9 +4,9 @@ import { LazorkitProvider, Paymaster, useWallet, useWalletStore } from '@lazorki
 import { Connection, PublicKey, SystemProgram } from '@solana/web3.js';
 import { startRegistration, type PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser';
 import { assets, PAPER_CASH_USDC, quoteProviderNames, type Asset, type QuoteComparison, type QuoteDecision, type Receipt } from '@lazorkit/long-tail';
-import { formatPremium, OrderDecision, QuoteLab, ReferencePrice } from './QuoteLab';
+import { formatPremium, marketAttribution, OrderDecision, QuoteLab, ReferencePrice } from './QuoteLab';
 import { SdkGuide } from './SdkGuide';
-import { assetMarks, coinGecko, geckoTerminal, lazorKit } from './marks';
+import { assetMarks, lazorKit } from './marks';
 import { paperProof } from './paper-proof';
 import './style.css';
 
@@ -106,6 +106,7 @@ function App() {
   const [portfolio, setPortfolio] = useState<Portfolio>(emptyPortfolio);
   const [proof, setProof] = useState<DevnetReceipt>();
   const [referenceSource, setReferenceSource] = useState('CoinGecko');
+  const attribution = marketAttribution(referenceSource);
   const [busy, setBusy] = useState<Operation>();
   const [notice, setNotice] = useState<{ operation: Operation; message: Notice }>();
   const [now, setNow] = useState(Date.now);
@@ -357,7 +358,7 @@ function App() {
                 </div>
               </div>
             </div>
-            <ReferencePrice reference={comparison?.reference} />
+            <ReferencePrice reference={comparison?.reference} marketSource={referenceSource} />
           </section>
 
           <form className="order" aria-labelledby="order-ticket" autoComplete="off" onSubmit={event => {
@@ -449,8 +450,8 @@ function App() {
           </details>
         </div>
         <footer><span>Live quotes from DFlow AMM and Jupiter Metis</span>
-          <a href={referenceSource === 'CoinGecko API' ? 'https://www.coingecko.com/en/api' : 'https://www.geckoterminal.com/'}>
-            <img src={referenceSource === 'CoinGecko API' ? coinGecko : geckoTerminal} alt="" width="16" height="16" />
+          <a href={attribution.href}>
+            <img src={attribution.logo} alt="" width="16" height="16" />
             Price data · {referenceSource} ↗
           </a>
         </footer>
