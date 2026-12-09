@@ -29,9 +29,10 @@ export function marketAttribution(source: string) {
     : { name: 'CoinGecko', href: 'https://www.coingecko.com/en/api/', logo: coinGecko };
 }
 
-export function ReferencePrice({ reference, marketSource }: {
+export function ReferencePrice({ reference, marketSource, sample }: {
   reference?: QuoteDecision['reference'];
   marketSource: string;
+  sample: boolean;
 }) {
   const pool = reference?.poolSpot;
   const attribution = marketAttribution(pool ? marketSource : reference?.source ?? marketSource);
@@ -40,17 +41,18 @@ export function ReferencePrice({ reference, marketSource }: {
   return (
     <div className="reference">
       <strong>{reference ? dollars.format(reference.priceUsd) : '—'}</strong>
-      <a className="reference-source" href={href} target="_blank" rel="noreferrer">
+      {sample ? <span className="reference-source">Sample reference</span> : <a className="reference-source" href={href} target="_blank" rel="noreferrer">
         {!pool && <img src={attribution.logo} alt="" width="14" height="14" />}
         <span>{label}</span>
-      </a>
+      </a>}
     </div>
   );
 }
 
-export function QuoteLab({ comparison, earlier, asset, fetching, heading }: {
+export function QuoteLab({ comparison, earlier, asset, sample, fetching, heading }: {
   comparison?: QuoteComparison;
   earlier?: QuoteDecision;
+  sample: boolean;
   asset: Asset;
   fetching: boolean;
   heading: Ref<HTMLHeadingElement>;
@@ -74,7 +76,7 @@ export function QuoteLab({ comparison, earlier, asset, fetching, heading }: {
   return (
     <section className="quotes" aria-labelledby="route-comparison" aria-busy={fetching}>
       <div className="quotes-heading">
-        <h2 id="route-comparison" tabIndex={-1} ref={heading}>Compare live routes</h2>
+        <h2 id="route-comparison" tabIndex={-1} ref={heading}>{sample ? 'Compare sample routes' : 'Compare live routes'}</h2>
         <p>We compare each route’s worst-case price at minimum output with the reference price.</p>
       </div>
       <div className="quote-plot" style={scale} aria-label={`Routing quotes for USDC to ${asset.symbol}`}>
@@ -122,24 +124,25 @@ export function QuoteLab({ comparison, earlier, asset, fetching, heading }: {
                 <dd>{formatPremium(route.worstDeviationBps)} · Previous quote</dd>
               </div>
             ))}
-            {reference && <div><dt>CoinGecko USDC/USD</dt><dd>{usdcReference.format(reference.usdcPriceUsd)}</dd></div>}
+            {reference && <div><dt>{sample ? 'Sample USDC/USD' : 'CoinGecko USDC/USD'}</dt><dd>{usdcReference.format(reference.usdcPriceUsd)}</dd></div>}
             {reference?.poolSpot ? <div>
               <dt>{reference.poolSpot.venue ?? 'Raydium'} pool observed</dt>
               <dd><a href={`https://explorer.solana.com/address/${reference.poolSpot.address}`}>{localTime.format(reference.poolSpot.observedAt)}</a></dd>
-            </div> : reference && reference.lastTradeAt > 0 && <div>
+            </div> : !sample && reference && reference.lastTradeAt > 0 && <div>
               <dt>Reference last traded</dt><dd>{localTime.format(reference.lastTradeAt)}</dd>
             </div>}
           </dl>
         </details>
-        <span>{fetching ? 'Refreshing…' : 'Live quote snapshot'}</span>
+        <span>{fetching ? 'Refreshing…' : sample ? 'Sample market data' : 'Live quote snapshot'}</span>
       </div>}
     </section>
   );
 }
 
-export function OrderDecision({ comparison, connected, rememberedPasskey, receipt, asset, seconds, cashUsdc, busy, fetching, signing, connecting, notice, onPrepareApproval, onApprove, onViewReceipt }: {
+export function OrderDecision({ sample, comparison, connected, rememberedPasskey, receipt, asset, seconds, cashUsdc, busy, fetching, signing, connecting, notice, onPrepareApproval, onApprove, onViewReceipt }: {
   comparison?: QuoteComparison;
   connected: boolean;
+  sample: boolean;
   rememberedPasskey: boolean;
   receipt?: Receipt;
   asset: Asset;
@@ -166,10 +169,10 @@ export function OrderDecision({ comparison, connected, rememberedPasskey, receip
   let blocked = false;
 
   if (fetching) {
-    title = 'Fetching live quotes…';
+    title = sample ? 'Checking sample quotes…' : 'Fetching live quotes…';
     detail = 'Checking routes and the reference price.';
   } else if (receipt) {
-    title = 'Paper order approved';
+    title = sample ? 'Sample order approved' : 'Paper order approved';
     detail = selected
       ? `${quoteProviderNames[selected.provider]} was ${formatPremium(selected.worstDeviationBps)} vs. reference, within the ${limit}% limit. Passkey verified.`
       : 'Passkey verified. Your simulated receipt is ready.';
@@ -228,7 +231,7 @@ export function OrderDecision({ comparison, connected, rememberedPasskey, receip
           </button>
         ) : null}
         <button type="submit" className={`button ${(approvalAvailable || receipt) && !fetching ? 'ticket-refresh' : 'ticket-primary'}`} disabled={busy}>
-          {fetching ? 'Fetching live quotes…' : comparison ? 'Refresh quotes' : 'Get live quotes'}
+          {fetching ? 'Checking quotes…' : sample ? 'Refresh sample quote' : comparison ? 'Refresh quotes' : 'Get live quotes'}
         </button>
         {signable && !fetching && !receipt && !insufficient && <span className="quote-timer">Expires in {seconds}s</span>}
       </div>

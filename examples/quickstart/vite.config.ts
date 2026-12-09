@@ -1,6 +1,6 @@
 import { defineConfig, loadEnv } from 'vite';
 import { createApi, reply } from './server/api';
-import { sampleMarket } from './sample-market.mjs';
+import { sampleMarket } from './server/sample-market.mjs';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');

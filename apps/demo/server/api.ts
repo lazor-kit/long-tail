@@ -5,6 +5,7 @@ import {
   assets, createMarketClient, createPaperDesk, TradeError, type MarketClient, type PaperDeskState, type PasskeyProof,
 } from '@lazorkit/long-tail';
 import { createPaperPasskeys, type PasskeyStore } from './paper-passkeys.js';
+import { sampleMarket } from './sample-market.mjs';
 
 function walletAddress(value: unknown): string {
   if (typeof value !== 'string' || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value)) {
@@ -63,6 +64,7 @@ export type PaperStore = {
 };
 
 type Environment = Record<string, string | undefined>;
+type MarketMode = 'live' | 'sample';
 
 export function appOrigin(env: Environment): URL {
   const hosted = env.VERCEL_ENV === 'production' ? env.VERCEL_PROJECT_PRODUCTION_URL : env.VERCEL_URL;
@@ -79,26 +81,28 @@ export function createApi(env: Environment, rpcUrl: string, site: URL, store?: P
     coinGeckoPlan: env.COINGECKO_PLAN === 'demo' ? 'demo' : 'pro',
     mainnetRpcUrl: env.MAINNET_RPC_URL,
   });
-  const config: Parameters<typeof createPaperDesk>[0] = {
-    market,
-    verifyApproval: async (quote, proof) => {
-      const result = await passkeys.verify(quote.wallet, quote.approvalMessage, proof);
-      return result ?? verifyWalletMessage({
-        ...proof, connection, cluster: 'devnet', wallet: quote.wallet,
-        rpId: site.hostname, origin: site.origin, message: quote.approvalMessage,
-      });
-    },
+  const verifyApproval: Parameters<typeof createPaperDesk>[0]['verifyApproval'] = async (quote, proof) => {
+    const result = await passkeys.verify(quote.wallet, quote.approvalMessage, proof);
+    return result ?? verifyWalletMessage({
+      ...proof, connection, cluster: 'devnet', wallet: quote.wallet,
+      rpId: site.hostname, origin: site.origin, message: quote.approvalMessage,
+    });
   };
-  const desk = createPaperDesk(config);
+  const markets = { live: market, sample: sampleMarket };
+  const desks = {
+    live: createPaperDesk({ market, verifyApproval }),
+    sample: createPaperDesk({ market: sampleMarket, verifyApproval }),
+  };
 
-  async function withDesk<T>(wallet: string | undefined, run: (current: typeof desk) => T | Promise<T>,
+  async function withDesk<T>(mode: MarketMode, wallet: string | undefined, run: (current: typeof desks.live) => T | Promise<T>,
     shouldSave?: (value: T) => boolean): Promise<T> {
-    if (!store || !wallet) return run(desk);
+    if (!store || !wallet) return run(desks[mode]);
+    const key = mode === 'sample' ? 'sample/' + wallet : wallet;
     for (let attempt = 0; attempt < 3; attempt++) {
-      const previous = await store.load(wallet);
-      const current = createPaperDesk({ ...config, initialState: previous?.state });
+      const previous = await store.load(key);
+      const current = createPaperDesk({ market: markets[mode], verifyApproval, initialState: previous?.state });
       const result = await run(current);
-      if (!shouldSave?.(result) || await store.save(wallet, current.snapshot(), previous?.version)) return result;
+      if (!shouldSave?.(result) || await store.save(key, current.snapshot(), previous?.version)) return result;
     }
     throw new TradeError('capacity', 'The paper ledger is busy. Please retry.');
   }
@@ -126,18 +130,20 @@ export function createApi(env: Environment, rpcUrl: string, site: URL, store?: P
       }
       if (req.method === 'GET' && url.pathname === '/api/portfolio') {
         const wallet = walletAddress(url.searchParams.get('wallet'));
-        return reply(res, 200, await withDesk(wallet, current => current.portfolio(wallet)));
+        const mode = url.searchParams.get('mode') === 'sample' ? 'sample' : 'live';
+        return reply(res, 200, await withDesk(mode, wallet, current => current.portfolio(wallet)));
       }
       if (req.method === 'POST' && (url.pathname === '/api/quotes' || url.pathname === '/api/quote-lab')) {
         const data = await readBody(req);
         const input = { symbol: data.symbol, usdc: data.usdc, risk: data.risk };
         if (url.pathname === '/api/quote-lab') {
           const wallet = data.wallet === undefined ? undefined : walletAddress(data.wallet);
-          const comparison = await withDesk(wallet, current => current.getComparison({ ...input, wallet }), result => Boolean(result.quote));
+          const mode = data.mode === 'sample' ? 'sample' : 'live';
+          const comparison = await withDesk(mode, wallet, current => current.getComparison({ ...input, wallet }), result => Boolean(result.quote));
           return reply(res, 201, comparison);
         }
         const wallet = walletAddress(data.wallet);
-        return reply(res, 201, await withDesk(wallet, current => current.getQuote({ ...input, wallet }), () => true));
+        return reply(res, 201, await withDesk('live', wallet, current => current.getQuote({ ...input, wallet }), () => true));
       }
       if (req.method === 'POST' && url.pathname === '/api/approvals') {
         const data = await readBody(req);
@@ -147,7 +153,8 @@ export function createApi(env: Environment, rpcUrl: string, site: URL, store?: P
         const wallet = walletAddress(data.wallet);
         const id = data.id;
         const proof = passkeyProof(data.proof);
-        const portfolio = await withDesk(wallet, async current => {
+        const mode = data.mode === 'sample' ? 'sample' : 'live';
+        const portfolio = await withDesk(mode, wallet, async current => {
           await current.approve(id, wallet, proof);
           return current.portfolio(wallet);
         }, () => true);

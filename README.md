@@ -2,13 +2,14 @@
 
 Long Tail is a TypeScript SDK for routing tokenized equity orders in your own Solana app. Quote Lab is its React demo. The SDK compares DFlow AMM and Jupiter Metis, checks quotes against a CoinGecko reference, and binds eligible paper orders to a passkey approval and simulated receipt.
 
-[Open the hosted Quote Lab](https://lazorkit-long-tail.vercel.app/) · [Download the standalone quickstart](https://lazorkit-long-tail.vercel.app/quickstart/long-tail-starter.tgz)
+[Open the hosted Quote Lab](https://longtail.lazorkit.com/) · [Download the standalone quickstart](https://longtail.lazorkit.com/quickstart/long-tail-starter.tgz)
 
 ## Try Quote Lab
 
-1. Click **Try a sample quote** to request live quotes for LULU at 5 USDC. The chart compares the routes against the same **1.00% maximum premium** using each route's minimum output.
-2. For an eligible comparison, click **Set up paper passkey**. Quote Lab enrolls a WebAuthn credential for the current site and gets a fresh, account-bound quote. Check the minimum to receive, then select **Approve with passkey**. The server verifies the signature and records a simulated receipt.
-3. Enter 980 USDC and request another quote to test the price limit. Open **Quote details** for the venues, price, and previous quote. Live results change with the market. The standalone quickstart below gives you a repeatable approval and block.
+1. Click **Try a sample quote**. Quote Lab loads a repeatable LULU comparison at 5 USDC and evaluates both sample routes against its **1.00% maximum premium**.
+2. Click **Set up paper passkey**, then **Approve with passkey**. The hosted app uses native WebAuthn on its own domain. The server verifies the signing challenge and records a simulated receipt.
+3. Click **980 USDC** to see both sample routes exceed the same limit. A blocked order has no signing payload. Sample receipts have their own paper balance.
+4. Click **Back to live quotes**, choose a ticker and amount, then click **Get live quotes**. The live reference is the Solana token's market price in USD. Results depend on liquidity, reference freshness, and order size.
 
 ![Quote Lab with the integration and sample quote actions](docs/screenshots/demo-start.png)
 
@@ -18,7 +19,7 @@ Use Node.js 22 or later. Click **Start integrating** in Quote Lab for the downlo
 
 ```sh
 mkdir long-tail-quickstart && cd long-tail-quickstart &&
-curl -fLO https://lazorkit-long-tail.vercel.app/quickstart/long-tail-starter.tgz &&
+curl -fLO https://longtail.lazorkit.com/quickstart/long-tail-starter.tgz &&
 tar -xzf long-tail-starter.tgz &&
 npm install && npm run quote
 ```
@@ -48,9 +49,9 @@ For the optional paymaster test, configure a devnet Kora endpoint as described u
 
 ## How CoinGecko API is used
 
-CoinGecko provides USD reference prices for both the output mint and USDC. For each route, the SDK divides the USD value of the same exact input by the provider's minimum output. It then compares that worst-case unit price with the reference. It selects the eligible route with the highest minimum output. The paper comparison uses swap quote amounts without network fees.
+The live comparison uses CoinGecko on-chain data to price the Solana output mint and USDC in USD. For each route, the SDK divides the USD value of the same exact input by the provider's minimum output. It then compares that worst-case unit price with the reference. It selects the eligible route with the highest minimum output. The paper comparison uses swap quote amounts without network fees.
 
-API keys stay on the demo server. With no keys, the demo uses the DFlow developer endpoint, Jupiter's keyless Metis quotes, and a batched GeckoTerminal snapshot from CoinGecko. If the reference pool's five-minute window is quiet, the SDK checks its latest trade for the mint and then looks for another active pool for the same mint. The trade reference requires evidence from the last 15 minutes.
+With a CoinGecko Analyst or Pro key, set the server-side `COINGECKO_API_KEY` to use CoinGecko's Onchain API. Set `COINGECKO_PLAN=demo` only for a Demo key. Public deployments without a CoinGecko key use a batched GeckoTerminal snapshot from CoinGecko. The demo identifies and links to the active reference provider. The DFlow developer endpoint and Jupiter's keyless Metis quotes work without router keys. Sample mode uses bundled data for repeatable testing. If the reference pool's five-minute window is quiet, the SDK checks its latest trade for the mint and then looks for another active pool for the same mint. The trade reference requires evidence from the last 15 minutes.
 
 When the trade reference is stale or unavailable, Quote Lab can use the spot price of the designated [Orca LULU/USDC pool](https://www.geckoterminal.com/solana/pools/CSHcjToe7v7Z3fZeReoG2zdRSzSvqGNVufvLBXEtTSX5) or [Raydium USO/USDC pool](https://explorer.solana.com/address/GjkPpgKRki76BraFQJev5pWh7JE6cpRtnRUv8msL3vkH). It converts the spot price to USD with CoinGecko's USDC reference and checks the pool program, token pair, active liquidity and timestamp of the confirmed Solana slot. A spot reference expires after 90 seconds. The comparison and receipt identify the source, and the same 1.00% policy applies to both routes.
 
@@ -58,7 +59,7 @@ When the trade reference is stale or unavailable, Quote Lab can use the spot pri
 
 The token mints and their Scaled UI Amount multipliers come from Solana mainnet, where both routers obtain their AMM quotes. Jupiter's quote request selects the Metis router. Both providers receive the same input and output mints, exact input amount, and 50 bps slippage setting. The embedded-wallet verifier looks up the LazorKit vault authority on Solana devnet. The optional sponsored devnet transfer verifies Kora's fee payer against the confirmed Solana transaction.
 
-Each paper account starts with 1,000 paper USDC. Local builds and the quickstart keep their ledger in memory. The hosted demo uses private Vercel Blob storage for persistence. Quote Lab uses live routes and reference prices. Receipts, balances and equity fills are simulated.
+Each paper account starts with 1,000 paper USDC. Local builds and the quickstart keep their ledger in memory. The hosted demo uses private Vercel Blob storage for persistence. Live mode uses real routes and token reference prices. Sample mode uses bundled inputs to exercise the same route policy and passkey verifier. Receipts, balances and equity fills are simulated in both modes.
 
 The demo bundles its logos locally. Token and issuer marks come from the [xStocks asset metadata](https://docs.xstocks.fi/apis/openapi/assets/list_public_assets), [xStocks brand kit](https://docs.xstocks.fi/docs/media-and-brand-kit) and [Backpack asset catalog](https://eu.backpack.exchange/de/tokenized-stocks/assets). Integration marks come from [DFlow](https://dflow.net/), the [Jupiter developer docs](https://developers.jup.ag/docs/resources/brand-kit), the [CoinGecko and GeckoTerminal brand kit](https://brand.coingecko.com/resources/brand-kit) and the LazorKit workspace.
 
@@ -92,7 +93,7 @@ Preview serves the demo's market API, devnet RPC and paymaster proxy. The defaul
 
 ## Deploy to Vercel
 
-Deploy from the repository root. `vercel.json` builds the npm workspace and serves the quote and approval API through a Node.js function. On Vercel, the default production RP ID is the production hostname. For a custom domain, set `APP_ORIGIN` to the public HTTPS origin before registering passkeys. Keep that hostname stable across deployments.
+Deploy from the repository root. `vercel.json` builds the npm workspace and serves the quote and approval API through a Node.js function. The two official production URLs use their own hostname as the passkey RP ID. On other Vercel projects, the default RP ID is the deployment hostname. For a custom domain, set `APP_ORIGIN` to the public HTTPS origin before registering passkeys. Keep that hostname stable across deployments.
 
 Paper approval uses the app's WebAuthn credential. The optional devnet test uses a LazorKit embedded wallet on the same RP ID and a Solana devnet paymaster. Set `PAYMASTER_URL` to the devnet Kora endpoint, `PAYMASTER_FEE_PAYER` to its public signer address, and `PAYMASTER_API_KEY` as a server-only variable for protected signing methods. The demo proxy accepts the LazorKit devnet wallet-creation and passkey execution instructions with that fee payer.
 
@@ -135,4 +136,4 @@ In a separate sponsored transfer test, a test vault returned one lamport to the 
 
 ## Long Tail submission scope
 
-The new feature is the SDK and demo in this directory, built from 3 December 2026. LazorKit provides the pre-existing passkey and paymaster infrastructure. DFlow supplies AMM quotes for Solana tokenized assets. CoinGecko is a required input to quote validation. Demo data credits are shown on the quote and in the footer.
+The new feature is the SDK and demo in this directory, built from 3 December 2026. LazorKit provides the pre-existing passkey and paymaster infrastructure. DFlow supplies AMM quotes for Solana tokenized assets. CoinGecko data is a required input to live quote validation. Demo data credits are shown on the quote and in the footer.

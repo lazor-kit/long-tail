@@ -15,10 +15,10 @@ try {
   mkdirSync(vendor, { recursive: true });
   mkdirSync(join(starter, 'server'));
 
-  for (const file of ['package.json', 'README.md', 'quote.mjs', 'sample-market.mjs', 'vite.config.ts', 'index.html', 'client.js']) {
+  for (const file of ['package.json', 'README.md', 'quote.mjs', 'vite.config.ts', 'index.html', 'client.js']) {
     copyFileSync(join(root, 'examples/quickstart', file), join(starter, file));
   }
-  for (const file of ['api.ts', 'paper-passkeys.ts']) {
+  for (const file of ['api.ts', 'paper-passkeys.ts', 'sample-market.mjs']) {
     copyFileSync(join(root, 'apps/demo/server', file), join(starter, 'server', file));
   }
   copyFileSync(join(root, 'apps/demo/src/paper-proof.ts'), join(starter, 'paper-proof.ts'));

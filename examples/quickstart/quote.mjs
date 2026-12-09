@@ -1,5 +1,5 @@
 import { createMarketClient, createPaperDesk } from '@lazorkit/long-tail';
-import { sampleMarket } from './sample-market.mjs';
+import { sampleMarket } from './server/sample-market.mjs';
 
 const live = process.argv.includes('--live');
 const market = live ? createMarketClient({

@@ -28,7 +28,7 @@ type DevnetReceipt = { signature: string; payer: string; fee: number | null };
 type Operation = 'connect' | 'quote' | 'approval' | 'devnet';
 type PaperAccount = { account: string; credentialId: string };
 type OrderInput = { symbol: Asset['symbol']; usdc: string };
-const sampleOrder: OrderInput = { symbol: 'LULU', usdc: '5' };
+type MarketMode = 'live' | 'sample';
 type Notice = { title: string; detail: string; tone: 'error' | 'neutral' };
 const paperKey = 'long-tail-paper-passkey';
 const paperDisconnectedKey = 'long-tail-paper-disconnected';
@@ -103,6 +103,8 @@ function App() {
   const [availableAssets, setAvailableAssets] = useState<readonly Asset[]>(assets);
   const [selectedSymbol, setSymbol] = useState<Asset['symbol']>('LULU');
   const [usdc, setUsdc] = useState('');
+  const [mode, setMode] = useState<MarketMode>('live');
+  const sample = mode === 'sample';
   const [comparison, setComparison] = useState<QuoteComparison>();
   const [sizeChecks, setSizeChecks] = useState<QuoteDecision[]>([]);
   const [portfolio, setPortfolio] = useState<Portfolio>(emptyPortfolio);
@@ -151,14 +153,15 @@ function App() {
     let active = true;
     setPortfolio(emptyPortfolio);
     setComparison(activeQuote => activeQuote?.quote && activeQuote.quote.wallet !== account ? undefined : activeQuote);
-    setProof(undefined);
     if (account) {
-      api<Portfolio>(`/api/portfolio?wallet=${account}`).then(value => {
-        if (active) setPortfolio(value);
+      api<Portfolio>(`/api/portfolio?wallet=${account}&mode=${mode}`).then(value => {
+        if (active) setPortfolio(current => current === emptyPortfolio ? value : current);
       }).catch(() => { if (active) setNotice({ operation: 'approval', message: { title: 'Paper receipts unavailable', detail: 'Refresh the page to reload your paper balance and receipts.', tone: 'error' } }); });
     }
     return () => { active = false; };
-  }, [account]);
+  }, [account, mode]);
+
+  useEffect(() => setProof(undefined), [account]);
 
   async function run(operation: Operation, action: () => Promise<void>) {
     if (locked.current) return;
@@ -213,10 +216,10 @@ function App() {
     });
   }
 
-  async function loadComparison(address?: string, order: OrderInput = { symbol, usdc }) {
+  async function loadComparison(address?: string, order: OrderInput = { symbol, usdc }, marketMode = mode) {
     try {
       const next = await api<QuoteComparison>('/api/quote-lab', {
-        wallet: address, symbol: order.symbol, usdc: Number(order.usdc).toFixed(2), risk: 'standard',
+        wallet: address, symbol: order.symbol, usdc: Number(order.usdc).toFixed(2), risk: 'standard', mode: marketMode,
       });
       setNow(Date.now());
       setComparison(next);
@@ -230,15 +233,24 @@ function App() {
     }
   }
 
-  function requestQuote(order?: OrderInput) {
-    void run('quote', () => loadComparison(account || undefined, order));
+  function requestQuote() {
+    void run('quote', () => loadComparison(account || undefined));
   }
 
-  function trySampleQuote() {
-    setSymbol(sampleOrder.symbol);
-    setUsdc(sampleOrder.usdc);
+  function trySampleQuote(size: '5' | '980') {
+    setMode('sample');
+    setSymbol('LULU');
+    setUsdc(size);
+    if (!sample) setSizeChecks([]);
     resetQuote();
-    requestQuote(sampleOrder);
+    void run('quote', () => loadComparison(account || undefined, { symbol: 'LULU', usdc: size }, 'sample'));
+  }
+
+  function exitSample() {
+    setMode('live');
+    setUsdc('');
+    setSizeChecks([]);
+    resetQuote();
   }
 
   function prepareApproval() {
@@ -266,7 +278,7 @@ function App() {
       if (!credentialId) throw new ApiError('Connect your passkey and request a fresh quote.');
       const signed = paperAccount ? await paperProof(currentQuote.approvalMessage, credentialId, passkeyRpId) : await wallet.signMessage(currentQuote.approvalMessage);
       const updated = await api<Portfolio>('/api/approvals', {
-        id: currentQuote.id, wallet: account, proof: { ...signed, credentialId },
+        id: currentQuote.id, wallet: account, mode, proof: { ...signed, credentialId },
       });
       setPortfolio(updated);
     });
@@ -334,7 +346,7 @@ function App() {
               <div>
                 <h2>{asset.name}</h2>
                 <div className="instrument-meta">
-                  <details className="stock-picker" ref={stockPicker} onBlur={event => {
+                  {sample ? <span>{symbol}</span> : <details className="stock-picker" ref={stockPicker} onBlur={event => {
                     if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
                   }} onKeyDown={event => {
                     if (event.key === 'Escape' && event.currentTarget.open) closeStockPicker();
@@ -355,12 +367,12 @@ function App() {
                         </button>
                       ))}
                     </div>
-                  </details>
+                  </details>}
                   <span>on Solana</span>
                 </div>
               </div>
             </div>
-            <ReferencePrice reference={comparison?.reference} marketSource={referenceSource} />
+            <ReferencePrice reference={comparison?.reference} marketSource={referenceSource} sample={sample} />
           </section>
 
           <form className="order" aria-labelledby="order-ticket" autoComplete="off" onSubmit={event => {
@@ -369,24 +381,30 @@ function App() {
           }}>
             <div className="ticket-heading">
               <h2 id="order-ticket" tabIndex={-1}>Buy {symbol}</h2>
-              <span>Paper trading demo</span>
+              <span>{sample ? 'Sample data' : 'Paper trading demo'}</span>
             </div>
             <fieldset className="order-fields" disabled={Boolean(busy)}>
               <label htmlFor="amount">Spend</label>
               <div className="input-wrap">
                 <input id="amount" name="amount" type="number" inputMode="decimal" min="1" max={PAPER_CASH_USDC} step="0.01"
-                  required placeholder="0.00" value={usdc} aria-describedby="amount-hint"
+                  required readOnly={sample} placeholder="0.00" value={usdc} aria-describedby="amount-hint"
                   onChange={event => { setUsdc(event.target.value); resetQuote(); }} />
                 <span>USDC</span>
               </div>
               <div className="amount-help">
                 <p id="amount-hint" className="amount-hint">{account ? <>
-                  Paper balance <strong data-testid="cash">{cash.format(portfolio.cashUsdc)}</strong> USDC
-                </> : '1–1,000 paper USDC'}</p>
-                <button className="button ticket-refresh" type="button" onClick={trySampleQuote}>Try a sample quote</button>
+                  {sample ? 'Sample' : 'Paper'} balance <strong data-testid="cash">{cash.format(portfolio.cashUsdc)}</strong> USDC
+                </> : sample ? 'Compare two sample order sizes' : '1–1,000 paper USDC'}</p>
+                {sample
+                  ? <button className="button ticket-refresh" type="button" onClick={exitSample}>Back to live quotes</button>
+                  : <button className="button ticket-refresh" type="button" onClick={() => trySampleQuote('5')}>Try a sample quote</button>}
               </div>
+              {sample && <div className="sample-sizes" role="group" aria-label="Sample order size">
+                <button className="button ticket-refresh" type="button" aria-pressed={usdc === '5'} onClick={() => trySampleQuote('5')}>5 USDC</button>
+                <button className="button ticket-refresh" type="button" aria-pressed={usdc === '980'} onClick={() => trySampleQuote('980')}>980 USDC</button>
+              </div>}
             </fieldset>
-            <OrderDecision comparison={comparison} connected={Boolean(account)} rememberedPasskey={Boolean(rememberedPaperAccount)}
+            <OrderDecision sample={sample} comparison={comparison} connected={Boolean(account)} rememberedPasskey={Boolean(rememberedPaperAccount)}
               receipt={receipt} asset={asset} seconds={seconds} cashUsdc={portfolio.cashUsdc} busy={Boolean(busy)}
               notice={notice && notice.operation !== 'devnet' && <NoticeBanner message={notice.message} />}
               fetching={busy === 'quote'} signing={busy === 'approval'} connecting={busy === 'connect'}
@@ -398,7 +416,7 @@ function App() {
               }} />
           </form>
 
-          <QuoteLab asset={asset} comparison={comparison} earlier={earlier} fetching={busy === 'quote'} heading={reviewHeading} />
+          <QuoteLab sample={sample} asset={asset} comparison={comparison} earlier={earlier} fetching={busy === 'quote'} heading={reviewHeading} />
         </div>
 
         <div className="kora-proof">
@@ -408,10 +426,10 @@ function App() {
 
         <div className="secondary">
           {portfolio.trades.length > 0 && <details ref={receiptList} className="receipt-list">
-            <summary>Paper receipts <span className="receipt-count">{portfolio.trades.length}</span></summary>
+            <summary>{sample ? 'Sample receipts' : 'Paper receipts'} <span className="receipt-count">{portfolio.trades.length}</span></summary>
             <ul className="receipts">{portfolio.trades.map(({ quote: trade, confirmedAt }) =>
               <li key={trade.id} id={`receipt-${trade.id}`} data-testid="receipt">
-                <details><summary><img className="receipt-mark" src={assetMarks[trade.asset.symbol]} alt="" width="27" height="27" /><span><strong>Buy {trade.asset.symbol}</strong><small>{localTime.format(confirmedAt)} · Passkey verified</small></span><span className="receipt-amount"><strong>{trade.estimatedUnits} {trade.asset.symbol}</strong><small>{trade.usdc} USDC · Simulated</small></span></summary>
+                <details><summary><img className="receipt-mark" src={assetMarks[trade.asset.symbol]} alt="" width="27" height="27" /><span><strong>Buy {trade.asset.symbol}</strong><small>{localTime.format(confirmedAt)} · Passkey verified</small></span><span className="receipt-amount"><strong>{trade.estimatedUnits} {trade.asset.symbol}</strong><small>{trade.usdc} USDC · {sample ? 'Sample' : 'Simulated'}</small></span></summary>
                 <dl>
                   <div><dt>Quote ID</dt><dd>{trade.id}</dd></div>
                   {trade.decision?.selectedProvider && <>
@@ -423,7 +441,7 @@ function App() {
                         <dd>{route.minimumUnits} {trade.asset.symbol} · {formatPremium(route.worstDeviationBps)}</dd></div>
                     ))}
                   </>}
-                  <div><dt>Source</dt><dd>{trade.referenceSource}</dd></div>
+                  <div><dt>Source</dt><dd>{sample ? trade.referenceSource : <a href={marketAttribution(trade.decision?.reference?.poolSpot ? referenceSource : trade.referenceSource).href}>{trade.referenceSource}</a>}</dd></div>
                 </dl></details>
               </li>)}</ul>
           </details>}
@@ -451,10 +469,10 @@ function App() {
             </div>
           </details>
         </div>
-        <footer><span>Live quotes from DFlow AMM and Jupiter Metis</span>
+        <footer><span>{sample ? 'Sample quotes for DFlow AMM and Jupiter Metis' : 'Live quotes from DFlow AMM and Jupiter Metis'}</span>
           <a href={attribution.href}>
             <img src={attribution.logo} alt="" width="16" height="16" />
-            Price data · {referenceSource} ↗
+            Live price data · {referenceSource} ↗
           </a>
         </footer>
       </main>

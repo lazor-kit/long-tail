@@ -4,7 +4,7 @@ const sizes = new Map([
   [5_000_000n, { dflow: 48_176n, jupiter: 47_950n }],
   [980_000_000n, { dflow: 9_346_836n, jupiter: 9_337_489n }],
 ]);
-const source = 'Quickstart sample data';
+const source = 'Sample market data';
 
 function sampleQuote(asset, amount, provider) {
   const minimum = sizes.get(amount)?.[provider];
