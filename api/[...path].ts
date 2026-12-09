@@ -3,14 +3,21 @@ import { TradeError } from '@lazorkit/long-tail';
 import { appOrigin, createApi, readJson, reply } from '../apps/demo/server/api.js';
 import { createBlobStore, createPasskeyBlobStore } from '../apps/demo/server/blob-store.js';
 import { checkKoraRequest } from '../apps/demo/server/kora-policy.js';
+import { hostedPasskeyOrigins } from '../apps/demo/hosted-passkey-origins.js';
 
 const site = appOrigin(process.env);
 const rpc = new URL(process.env.DEVNET_RPC_URL || 'https://api.devnet.solana.com');
 const paymaster = new URL(process.env.PAYMASTER_URL || 'https://kora.devnet.lazorkit.com');
 const prefix = process.env.VERCEL_ENV ?? 'preview';
 const usesBlob = Boolean(process.env.BLOB_STORE_ID || process.env.BLOB_READ_WRITE_TOKEN);
-const api = createApi(process.env, rpc.href, site, usesBlob ? createBlobStore(prefix) : undefined,
-  usesBlob ? createPasskeyBlobStore(prefix) : undefined);
+const paperStore = usesBlob ? createBlobStore(prefix) : undefined;
+const passkeyStore = usesBlob ? createPasskeyBlobStore(prefix) : undefined;
+const api = createApi(process.env, rpc.href, site, paperStore, passkeyStore);
+const hostedApis = new Map((prefix === 'production' ? hostedPasskeyOrigins : []).map(origin => {
+  const hostedSite = new URL(origin);
+  const hostedApi = origin === site.origin ? api : createApi(process.env, rpc.href, hostedSite, paperStore, passkeyStore);
+  return [hostedSite.host, hostedApi] as const;
+}));
 
 async function proxyRpc(req: IncomingMessage, res: ServerResponse, target: URL) {
   const origin = req.headers.origin;
@@ -46,5 +53,6 @@ export default function handler(req: IncomingMessage, res: ServerResponse) {
   const path = new URL(req.url ?? '/', 'https://localhost').pathname;
   if (path === '/devnet-rpc' || path === '/api/devnet-rpc') return proxyRpc(req, res, rpc);
   if (path === '/paymaster' || path === '/api/paymaster') return proxyRpc(req, res, paymaster);
-  return api(req, res, () => reply(res, 404, { error: 'Endpoint not found.' }));
+  const handleApi = hostedApis.get(req.headers.host ?? '') ?? api;
+  return handleApi(req, res, () => reply(res, 404, { error: 'Endpoint not found.' }));
 }

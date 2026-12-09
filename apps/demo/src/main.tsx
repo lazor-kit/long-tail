@@ -8,9 +8,11 @@ import { formatPremium, marketAttribution, OrderDecision, QuoteLab, ReferencePri
 import { SdkGuide } from './SdkGuide';
 import { assetMarks, lazorKit } from './marks';
 import { paperProof } from './paper-proof';
+import { hostedPasskeyOrigins } from '../hosted-passkey-origins';
 import './style.css';
 
 declare const __PASSKEY_RP_ID__: string;
+const passkeyRpId = hostedPasskeyOrigins.includes(location.origin) ? location.hostname : __PASSKEY_RP_ID__;
 
 const rpcUrl = new URL('/devnet-rpc', location.origin).href;
 const paymasterConfig = { paymasterUrl: new URL('/paymaster', location.origin).href };
@@ -66,7 +68,7 @@ function errorNotice(error: unknown, operation: Operation): Notice {
   }
   const code = error instanceof ApiError ? error.code : undefined;
   if (code === 'passkey_origin' || ceremonyCode === 'ERROR_INVALID_RP_ID' || ceremonyCode === 'ERROR_INVALID_DOMAIN') {
-    return { title: 'Open the configured Quote Lab address', detail: `Passkeys for this deployment are bound to ${__PASSKEY_RP_ID__}.`, tone: 'error' };
+    return { title: 'Open the configured Quote Lab address', detail: `Passkeys for this deployment are bound to ${passkeyRpId}.`, tone: 'error' };
   }
   if (['quote_expired', 'quote_missing', 'quote_blocked'].includes(code ?? '')) {
     return { title: 'Quote needs a refresh', detail: 'Get fresh quotes before trying to approve this order.', tone: 'neutral' };
@@ -262,7 +264,7 @@ function App() {
     void run('approval', async () => {
       const credentialId = paperAccount?.credentialId ?? useWalletStore.getState().wallet?.credentialId;
       if (!credentialId) throw new ApiError('Connect your passkey and request a fresh quote.');
-      const signed = paperAccount ? await paperProof(currentQuote.approvalMessage, credentialId, __PASSKEY_RP_ID__) : await wallet.signMessage(currentQuote.approvalMessage);
+      const signed = paperAccount ? await paperProof(currentQuote.approvalMessage, credentialId, passkeyRpId) : await wallet.signMessage(currentQuote.approvalMessage);
       const updated = await api<Portfolio>('/api/approvals', {
         id: currentQuote.id, wallet: account, proof: { ...signed, credentialId },
       });
@@ -461,7 +463,7 @@ function App() {
 }
 
 createRoot(document.getElementById('root')!).render(
-  <LazorkitProvider mode="embedded" rpId={__PASSKEY_RP_ID__} appName="Quote Lab" cluster="devnet" rpcUrl={rpcUrl} paymasterConfig={paymasterConfig}>
+  <LazorkitProvider mode="embedded" rpId={passkeyRpId} appName="Quote Lab" cluster="devnet" rpcUrl={rpcUrl} paymasterConfig={paymasterConfig}>
     <App />
   </LazorkitProvider>,
 );
